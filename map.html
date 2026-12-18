@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>KANEL GANG — La Défense / RER A</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: #000; color: #fff; overflow: hidden; touch-action: none; }
+  body { font-family: "Courier New", monospace; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+  #hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; pointer-events: none; }
+  #place { font-family: Impact, "Arial Narrow Bold", sans-serif; font-size: clamp(1.2rem, 4vw, 2rem); letter-spacing: .05em; text-transform: uppercase; text-shadow: 0 2px 0 #000; }
+  #sub { font-size: .8rem; opacity: .75; margin-top: 2px; }
+  #zoom { position: fixed; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+  button { font: bold 1rem "Courier New", monospace; color: #fff; background: rgba(0,0,0,.75); border: 2px solid #fff; padding: 8px 12px; cursor: pointer; }
+  button:active { background: #fff; color: #000; }
+  #zoom button { width: 46px; height: 46px; padding: 0; font-size: 1.4rem; }
+  #ride { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  #ride .t { font-family: Impact, sans-serif; letter-spacing: .06em; font-size: 1.1rem; text-shadow: 0 2px 0 #000; }
+  #ride .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #ride button { border-color: #e3051b; }
+  #ride button b { background: #e3051b; color: #fff; border-radius: 50%; padding: 0 6px; margin-right: 6px; }
+  #help { position: fixed; left: 12px; bottom: max(14px, env(safe-area-inset-bottom)); font-size: .72rem; opacity: .6; pointer-events: none; max-width: 46vw; }
+  #banner { position: fixed; top: 30%; left: 0; right: 0; text-align: center; font-family: Impact, sans-serif; font-size: clamp(1.4rem, 6vw, 3rem); letter-spacing: .05em; text-shadow: 0 3px 0 #000; pointer-events: none; opacity: 0; transition: opacity .4s; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="place">La Défense</div><div id="sub"></div></div>
+<div id="banner"></div>
+<div id="ride"><div class="t" id="rideTitle"></div><div class="row" id="rideBtns"></div></div>
+<div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+<div id="help">Move: WASD / arrows / drag · Run: Shift · Zoom: wheel / + − · Map: M<br>Positions approximate (built from coordinates, not a survey).</div>
+<script>
+// ---------------------------------------------------------------- projection
+// World units are metres. Equirectangular projection around the area.
+const LAT0 = 48.91, LON0 = 2.22;
+const MX = 111320 * Math.cos(LAT0 * Math.PI / 180), MY = 110540;
+const P = (lat, lon) => ({ x: (lon - LON0) * MX, y: -(lat - LAT0) * MY });
+const PL = arr => arr.map(([a, b]) => P(a, b));
+const BOUNDS = { a: P(48.946, 2.150), b: P(48.866, 2.300) }; // top-left, bottom-right
+
+// ---------------------------------------------------------------- geometry helpers
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const x = a.x + t * dx - p.x, y = a.y + t * dy - p.y;
+  return Math.sqrt(x * x + y * y);
+}
+function lineDist(p, pts) { let d = Infinity; for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, segDist(p, pts[i], pts[i + 1])); return d; }
+function lengths(pts) { const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)); return L; }
+function along(pts, L, s) {
+  s = Math.max(0, Math.min(L[L.length - 1], s));
+  let i = 1; while (i < L.length - 1 && L[i] < s) i++;
+  const t = (s - L[i - 1]) / ((L[i] - L[i - 1]) || 1), a = pts[i - 1], b = pts[i];
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, ang: Math.atan2(b.y - a.y, b.x - a.x) };
+}
+function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+
+// ---------------------------------------------------------------- the Seine
+const SEINE = PL([
+  [48.864, 2.2330], [48.870, 2.2360], [48.8745, 2.2410], [48.879, 2.2470], [48.8825, 2.2540],
+  [48.8855, 2.2605], [48.892, 2.2645], [48.8975, 2.2668], [48.905, 2.2725], [48.912, 2.2800],
+  [48.920, 2.2880], [48.928, 2.2935], [48.936, 2.2955], [48.9420, 2.2810], [48.9440, 2.2630],
+  [48.9405, 2.2470], [48.9340, 2.2320], [48.9275, 2.2190], [48.9180, 2.2050], [48.9080, 2.1870],
+  [48.8990, 2.1720], [48.8925, 2.1600], [48.8840, 2.1540], [48.8760, 2.1500]
+]);
+const RIVER_W = 150;
+const BRIDGES = [
+  ['Pont de Neuilly', 48.8855, 2.2605], ['Pont de Puteaux', 48.879, 2.2470], ['Pont de Courbevoie', 48.8975, 2.2668],
+  ['Pont de Bezons', 48.9275, 2.2190], ['Pont de Chatou', 48.8925, 2.1600], ["Pont d'Argenteuil", 48.9405, 2.2470]
+].map(([n, a, b]) => ({ name: n, ...P(a, b) }));
+
+// ---------------------------------------------------------------- roads
+const ROADS = [
+  { w: 34, pts: PL([[48.8852, 2.2590], [48.8855, 2.2605], [48.8840, 2.2680], [48.8822, 2.2760], [48.8800, 2.2860], [48.8790, 2.3000]]) },
+  { w: 24, pts: PL([[48.8930, 2.2345], [48.8950, 2.2260], [48.8975, 2.2160], [48.9000, 2.2060]]) },
+  { w: 18, pts: PL([[48.8800, 2.2150], [48.8956, 2.2155], [48.9050, 2.2170], [48.9150, 2.2185], [48.9275, 2.2190], [48.9330, 2.2185], [48.9460, 2.2180]]) },
+  { w: 16, pts: PL([[48.9300, 2.2190], [48.9305, 2.2080], [48.9300, 2.1980], [48.9293, 2.1907], [48.9285, 2.1800], [48.9280, 2.1500]]) },
+  { w: 18, pts: PL([[48.8925, 2.1500], [48.8925, 2.1600], [48.8930, 2.1750], [48.8950, 2.2000], [48.8956, 2.2133]]) },
+  { w: 18, pts: PL([[48.8975, 2.2750], [48.8975, 2.2668], [48.8960, 2.2550], [48.8935, 2.2450]]) },
+  { w: 18, pts: PL([[48.8760, 2.2560], [48.8790, 2.2470], [48.8820, 2.2410], [48.8880, 2.2380]]) },
+  { w: 14, pts: PL([[48.8960, 2.2480], [48.9070, 2.2490], [48.9220, 2.2530], [48.9330, 2.2400], [48.9405, 2.2470], [48.9460, 2.2480]]) },
+  { w: 14, pts: PL([[48.9293, 2.1907], [48.9150, 2.1830], [48.9050, 2.1750], [48.8950, 2.1640]]) },
+  { w: 14, pts: PL([[48.9050, 2.2170], [48.9080, 2.2350], [48.9070, 2.2490], [48.9100, 2.2700], [48.9150, 2.2850]]) },
+  { w: 40, motorway: true, name: 'A14', pts: PL([[48.8920, 2.2320], [48.8990, 2.2050], [48.9060, 2.1830], [48.9110, 2.1650], [48.9150, 2.1500]]) }
+];
+
+// ---------------------------------------------------------------- La Défense layout (along the historic axis)
+const AX_A = P(48.8922, 2.2370), AX_B = P(48.8852, 2.2590);
+const AX_L = Math.hypot(AX_B.x - AX_A.x, AX_B.y - AX_A.y);
+const AX_U = { x: (AX_B.x - AX_A.x) / AX_L, y: (AX_B.y - AX_A.y) / AX_L };
+const AX_N = { x: AX_U.y, y: -AX_U.x }; // points "north" of the axis
+const AX_ANG = Math.atan2(AX_U.y, AX_U.x);
+const axisPt = (t, off) => ({ x: AX_A.x + AX_U.x * AX_L * t + AX_N.x * off, y: AX_A.y + AX_U.y * AX_L * t + AX_N.y * off });
+const CIRC = { c: axisPt(0.47, 0), a: 930, b: 470 }; // Boulevard circulaire
+
+// Towers: [name, t along axis, offset, width, depth, height]
+const TOWER_DEFS = [
+  ['Tour Total Coupole', .17, 165, 70, 45, 187], ['Tour Majunga', .22, -165, 55, 40, 194], ['Tour Areva', .33, 140, 50, 50, 184],
+  ['Tour EDF', .39, -150, 55, 40, 165], ['Tour First', .46, 175, 60, 45, 231], ['Tour Carpe Diem', .52, 140, 45, 45, 166],
+  ['Tour Trinity', .56, -125, 50, 40, 167], ['Tour D2', .63, 150, 45, 45, 171], ['Tour CB21', .66, -150, 60, 40, 179],
+  ['Tour Égée', .72, -130, 50, 40, 155], ['Tour Ariane', .76, 160, 55, 45, 152], ['Tour Descartes', .83, -140, 50, 40, 130],
+  ['Tour Initiale', .88, 140, 50, 40, 109], ['Tour Saint-Gobain', .05, 260, 45, 45, 178]
+];
+const SPECIAL = [];
+const rect = (cx, cy, w, h, ang, extra) => ({ cx, cy, w, h, ang, ...extra });
+TOWER_DEFS.forEach(([name, t, off, w, d, h]) => { const p = axisPt(t, off); SPECIAL.push(rect(p.x, p.y, w, d, AX_ANG, { name, ht: h, tower: true })); });
+{ const p = P(48.8907, 2.2335); SPECIAL.push(rect(p.x, p.y, 50, 50, AX_ANG, { name: 'Tour Hekla', ht: 220, tower: true })); }
+{ const p = axisPt(0.06, -175); SPECIAL.push(rect(p.x, p.y, 260, 120, AX_ANG, { name: 'Les Quatre Temps', ht: 30, mall: true })); }
+const ARCHE = { ...P(48.8926, 2.2358), s: 110 };
+const CNIT = { ...axisPt(0.05, 250), s: 210 };
+
+// ---------------------------------------------------------------- parks
+const PARKS = [
+  { ...P(48.8935, 2.2240), rx: 260, ry: 190, name: 'Parc André-Malraux' },
+  { ...P(48.8948, 2.2290), rx: 170, ry: 80, name: '' },
+  { ...P(48.9165, 2.1880), rx: 230, ry: 150, name: 'Parc des Berges' },
+  { ...P(48.9250, 2.2460), rx: 220, ry: 160, name: 'Parc Lagravère' },
+  { ...P(48.8710, 2.2200), rx: 330, ry: 260, name: 'Mont Valérien' }
+];
+
+// ---------------------------------------------------------------- RER A
+// Track from Paris side → La Défense → Nanterre-Préfecture → Houilles → Sartrouville. tun = underground segment.
+const TRACK_RAW = [
+  [48.8822, 2.3000, 1], [48.8840, 2.2700, 1], [48.8870, 2.2560, 1], [48.8920, 2.2382, 1],
+  [48.8930, 2.2300, 1], [48.8948, 2.2200, 0], [48.8956, 2.2133, 1], [48.8995, 2.2090, 1],
+  [48.9060, 2.2060, 0], [48.9130, 2.2010, 0], [48.9200, 2.1960, 0], [48.9260, 2.1925, 0],
+  [48.9293, 2.1907, 0], [48.9340, 2.1810, 0], [48.9390, 2.1700, 0], [48.9420, 2.1500, 0]
+];
+const TRACK = TRACK_RAW.map(([a, b, tun]) => ({ ...P(a, b), tun }));
+const TRACK_L = lengths(TRACK);
+const BRANCH_A1 = PL([[48.8956, 2.2133], [48.8950, 2.2000], [48.8950, 2.1960], [48.8900, 2.1800], [48.8850, 2.1650], [48.8820, 2.1500]]);
+const STATIONS = [
+  { name: 'La Défense', full: 'La Défense – Grande Arche', lines: 'RER A · Métro 1 · Tram T2 · Trains L, U', idx: 3 },
+  { name: 'Nanterre-Préfecture', full: 'Nanterre-Préfecture', lines: 'RER A', idx: 6 },
+  { name: 'Houilles–Carrières', full: 'Houilles – Carrières-sur-Seine', lines: 'RER A · Trains J, L', idx: 12 }
+].map(s => ({ ...s, x: TRACK[s.idx].x, y: TRACK[s.idx].y, s: TRACK_L[s.idx] }));
+
+// ---------------------------------------------------------------- labels
+const TOWNS = [
+  ['PUTEAUX', 48.8840, 2.2380], ['COURBEVOIE', 48.8985, 2.2560], ['NANTERRE', 48.8890, 2.2060], ['COLOMBES', 48.9220, 2.2600],
+  ['BEZONS', 48.9360, 2.2150], ['HOUILLES', 48.9320, 2.1960], ['CARRIÈRES-SUR-SEINE', 48.9110, 2.1720], ['CHATOU', 48.8870, 2.1600],
+  ['RUEIL-MALMAISON', 48.8780, 2.1850], ['NEUILLY-SUR-SEINE', 48.8880, 2.2820], ['LA GARENNE-COLOMBES', 48.9060, 2.2420],
+  ['SURESNES', 48.8690, 2.2350], ['ARGENTEUIL', 48.9445, 2.2650]
+].map(([n, a, b]) => ({ n, ...P(a, b) }));
+
+// ---------------------------------------------------------------- buildings (procedural blocks outside La Défense) + collision grid
+const BUILDINGS = [...SPECIAL];
+const CELL = 250, grid = new Map();
+function inEllipse(p, e, pad = 0) { const dx = p.x - e.x, dy = p.y - e.y; return (dx * dx) / ((e.rx + pad) ** 2) + (dy * dy) / ((e.ry + pad) ** 2) < 1; }
+function inCirc(p, pad = 0) {
+  const dx = p.x - CIRC.c.x, dy = p.y - CIRC.c.y, u = dx * AX_U.x + dy * AX_U.y, v = dx * AX_N.x + dy * AX_N.y;
+  return (u * u) / ((CIRC.a + pad) ** 2) + (v * v) / ((CIRC.b + pad) ** 2) < 1;
+}
+(function genBlocks() {
+  const r = rng(2306), step = 72;
+  for (let y = BOUNDS.a.y; y < BOUNDS.b.y; y += step) for (let x = BOUNDS.a.x; x < BOUNDS.b.x; x += step) {
+    if (r() < 0.22) continue;
+    const p = { x: x + (r() - .5) * 16, y: y + (r() - .5) * 16 };
+    if (lineDist(p, SEINE) < RIVER_W / 2 + 60) continue;
+    if (inCirc(p, 60)) continue;
+    if (Math.hypot(p.x - ARCHE.x, p.y - ARCHE.y) < 260) continue;
+    if (PARKS.some(k => inEllipse(p, k, 30))) continue;
+    if (STATIONS.some(s => Math.hypot(p.x - s.x, p.y - s.y) < 130)) continue;
+    let bad = false;
+    for (const rd of ROADS) if (lineDist(p, rd.pts) < rd.w / 2 + 40) { bad = true; break; }
+    if (bad || lineDist(p, TRACK) < 55 || lineDist(p, BRANCH_A1) < 45) continue;
+    const big = r() < 0.12;
+    BUILDINGS.push(rect(p.x, p.y, big ? 50 + r() * 25 : 26 + r() * 22, big ? 40 + r() * 20 : 22 + r() * 22, 0, { ht: big ? 25 : 8 + r() * 12, shade: r() }));
+  }
+  BUILDINGS.forEach((b, i) => {
+    const R = Math.hypot(b.w, b.h) / 2;
+    for (let gy = Math.floor((b.cy - R) / CELL); gy <= Math.floor((b.cy + R) / CELL); gy++)
+      for (let gx = Math.floor((b.cx - R) / CELL); gx <= Math.floor((b.cx + R) / CELL); gx++) {
+        const k = gx + ',' + gy; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
+      }
+  });
+})();
+function nearbyBuildings(x, y) { const k = Math.floor(x / CELL) + ',' + Math.floor(y / CELL); return grid.get(k) || []; }
+function hitsBuilding(x, y, r) {
+  for (const i of nearbyBuildings(x, y)) {
+    const b = BUILDINGS[i], c = Math.cos(-b.ang), s = Math.sin(-b.ang);
+    const dx = x - b.cx, dy = y - b.cy, lx = dx * c - dy * s, ly = dx * s + dy * c;
+    if (Math.abs(lx) < b.w / 2 + r && Math.abs(ly) < b.h / 2 + r) return true;
+  }
+  // Grande Arche: hollow cube, walls only
+  const qx = x - ARCHE.x, qy = y - ARCHE.y, ca = Math.cos(-AX_ANG), sa = Math.sin(-AX_ANG);
+  const ax = Math.abs(qx * ca - qy * sa), ay = Math.abs(qx * sa + qy * ca), h = ARCHE.s / 2;
+  if (ax < h + r && ay < h + r && !(ax < h - 18 && ay < h - 18)) return true;
+  return false;
+}
+function inWater(x, y) {
+  if (lineDist({ x, y }, SEINE) > RIVER_W / 2) return false;
+  return !BRIDGES.some(b => Math.hypot(x - b.x, y - b.y) < 95);
+}
+const blocked = (x, y) => x < BOUNDS.a.x || x > BOUNDS.b.x || y < BOUNDS.a.y || y > BOUNDS.b.y || inWater(x, y) || hitsBuilding(x, y, 3);
+
+// ---------------------------------------------------------------- state
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; }
+addEventListener('resize', resize); resize();
+
+const start = axisPt(0.13, 0);
+const player = { x: start.x, y: start.y, dir: 0, step: 0 };
+const cam = { x: player.x, y: player.y, z: 0.9 };
+let showBig = false, train = null;
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === 'm' || e.key === 'M') showBig = !showBig;
+  if (e.key === '+' || e.key === '=') zoom(1.25);
+  if (e.key === '-' || e.key === '_') zoom(0.8);
+  const n = parseInt(e.key, 10); if (n >= 1 && n <= rideOpts.length) rideOpts[n - 1]();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+const zoom = f => { cam.z = Math.max(0.06, Math.min(4, cam.z * f)); };
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
+document.getElementById('zin').onclick = () => zoom(1.3);
+document.getElementById('zout').onclick = () => zoom(0.77);
+
+// touch / mouse joystick
+let joy = null;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 }; });
+cv.addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) { joy.dx = e.clientX - joy.ox; joy.dy = e.clientY - joy.oy; } });
+const endJoy = e => { if (joy && e.pointerId === joy.id) joy = null; };
+cv.addEventListener('pointerup', endJoy); cv.addEventListener('pointercancel', endJoy);
+
+// ---------------------------------------------------------------- RER ride UI
+const rideEl = document.getElementById('ride'), rideTitle = document.getElementById('rideTitle'), rideBtns = document.getElementById('rideBtns');
+let rideOpts = [], rideAt = null;
+function updateRideUI() {
+  const st = train ? null : STATIONS.find(s => Math.hypot(player.x - s.x, player.y - s.y) < 90);
+  if (st === rideAt) return;
+  rideAt = st; rideOpts = []; rideBtns.innerHTML = '';
+  document.getElementById('help').style.display = st ? 'none' : '';
+  if (!st) { rideEl.style.display = 'none'; return; }
+  rideTitle.textContent = 'RER A — ' + st.full;
+  STATIONS.filter(o => o !== st).forEach((o, i) => {
+    const go = () => board(st, o);
+    rideOpts.push(go);
+    const b = document.createElement('button');
+    b.innerHTML = `<b>A</b>${i + 1} · → ${o.name}`;
+    b.onclick = go; rideBtns.appendChild(b);
+  });
+  rideEl.style.display = 'flex';
+}
+function board(from, to) {
+  const stops = STATIONS.filter(s => (s.s - from.s) * (to.s - from.s) > 0 && (s.s - to.s) * (from.s - to.s) > 0).map(s => s.s);
+  train = { s: from.s, from: from.s, to: to.s, dir: Math.sign(to.s - from.s), v: 0, wait: 0, stops, dest: to };
+  flash('RER A → ' + to.full);
+}
+const banner = document.getElementById('banner');
+let bannerT = 0;
+function flash(t) { banner.textContent = t; banner.style.opacity = 1; clearTimeout(bannerT); bannerT = setTimeout(() => banner.style.opacity = 0, 2200); }
+
+// ---------------------------------------------------------------- update
+function update(dt) {
+  if (train) {
+    const T = train, VMAX = 170, ACC = 45;
+    if (T.wait > 0) { T.wait -= dt; }
+    else {
+      const nextStop = [...T.stops, T.to].filter(s => (s - T.s) * T.dir > 0.5).sort((a, b) => (a - b) * T.dir)[0];
+      const remain = Math.abs(nextStop - T.s), brake = T.v * T.v / (2 * ACC);
+      T.v = remain <= brake + 1 ? Math.max(6, T.v - ACC * dt) : Math.min(VMAX, T.v + ACC * dt);
+      T.s += T.dir * Math.min(T.v * dt, remain);
+      if (Math.abs(nextStop - T.s) < 0.6) {
+        T.s = nextStop; T.v = 0;
+        if (nextStop === T.to) {
+          const st = T.dest; train = null;
+          player.x = st.x + 30; player.y = st.y + 55;
+          flash(st.full);
+        } else { T.wait = 1.6; T.stops = T.stops.filter(s => s !== nextStop); const st = STATIONS.find(s => s.s === nextStop); flash(st.full); }
+      }
+    }
+    if (train) { const p = along(TRACK, TRACK_L, train.s); player.x = p.x; player.y = p.y; }
+  } else {
+    let mx = 0, my = 0;
+    if (keys['arrowleft'] || keys['a'] || keys['q']) mx -= 1;
+    if (keys['arrowright'] || keys['d']) mx += 1;
+    if (keys['arrowup'] || keys['w'] || keys['z']) my -= 1;
+    if (keys['arrowdown'] || keys['s']) my += 1;
+    let run = keys['shift'];
+    if (joy) { const l = Math.hypot(joy.dx, joy.dy); if (l > 8) { mx = joy.dx / l; my = joy.dy / l; run = run || l > 90; } }
+    const l = Math.hypot(mx, my);
+    if (l > 0) {
+      mx /= l; my /= l;
+      const sp = (run ? 70 : 28) * dt;
+      const nx = player.x + mx * sp, ny = player.y + my * sp;
+      if (!blocked(nx, player.y)) player.x = nx;
+      if (!blocked(player.x, ny)) player.y = ny;
+      player.dir = Math.atan2(my, mx); player.step += sp;
+    }
+  }
+  cam.x += (player.x - cam.x) * Math.min(1, dt * 6);
+  cam.y += (player.y - cam.y) * Math.min(1, dt * 6);
+  updateRideUI();
+  updateHUD();
+}
+const placeEl = document.getElementById('place'), subEl = document.getElementById('sub');
+let lastPlace = '';
+function updateHUD() {
+  let name, sub = '';
+  if (train) { name = 'RER A'; sub = '→ ' + train.dest.full; }
+  else {
+    const st = STATIONS.find(s => Math.hypot(player.x - s.x, player.y - s.y) < 150);
+    if (st) { name = st.full; sub = st.lines; }
+    else if (inCirc(player, 0)) { name = 'La Défense'; sub = 'Quartier d\u2019affaires'; }
+    else { let best = TOWNS[0], d = Infinity; for (const t of TOWNS) { const dd = Math.hypot(player.x - t.x, player.y - t.y); if (dd < d) { d = dd; best = t; } } name = best.n; }
+  }
+  const k = name + sub; if (k !== lastPlace) { placeEl.textContent = name; subEl.textContent = sub; lastPlace = k; }
+}
+
+// ---------------------------------------------------------------- render
+const C = { ground: '#1a1a1d', block: '#2c2c31', blockHi: '#3a3a40', road: '#4a4a50', roadEdge: '#0d0d0f', moto: '#6b5a2a', water: '#123a5c', waterEdge: '#1f5784', park: '#16331f', dalle: '#3d3d44', rer: '#e3051b' };
+function toScreen(x, y) { return [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2]; }
+function polyPath(pts) { cx.beginPath(); pts.forEach((p, i) => i ? cx.lineTo(p.x, p.y) : cx.moveTo(p.x, p.y)); }
+function stroke(pts, w, col, dash) { polyPath(pts); cx.lineWidth = w; cx.strokeStyle = col; cx.setLineDash(dash || []); cx.stroke(); cx.setLineDash([]); }
+function drawRect(b, fill) { cx.save(); cx.translate(b.cx, b.cy); cx.rotate(b.ang); cx.fillStyle = fill; cx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); cx.restore(); }
+
+function drawWorld() {
+  const z = cam.z, view = { x0: cam.x - W / 2 / z, y0: cam.y - H / 2 / z, x1: cam.x + W / 2 / z, y1: cam.y + H / 2 / z };
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
+  cx.save();
+  cx.translate(W / 2, H / 2); cx.scale(z, z); cx.translate(-cam.x, -cam.y);
+  cx.lineCap = 'round'; cx.lineJoin = 'round';
+  cx.fillStyle = C.ground; cx.fillRect(BOUNDS.a.x, BOUNDS.a.y, BOUNDS.b.x - BOUNDS.a.x, BOUNDS.b.y - BOUNDS.a.y);
+
+  // parks
+  for (const k of PARKS) { cx.beginPath(); cx.ellipse(k.x, k.y, k.rx, k.ry, 0, 0, Math.PI * 2); cx.fillStyle = C.park; cx.fill(); }
+
+  // river
+  stroke(SEINE, RIVER_W + 16, C.waterEdge); stroke(SEINE, RIVER_W, C.water);
+
+  // La Défense dalle (inside the Boulevard circulaire)
+  cx.save(); cx.translate(CIRC.c.x, CIRC.c.y); cx.rotate(AX_ANG);
+  cx.beginPath(); cx.ellipse(0, 0, CIRC.a, CIRC.b, 0, 0, Math.PI * 2); cx.fillStyle = C.dalle; cx.fill();
+  cx.lineWidth = 28; cx.strokeStyle = C.roadEdge; cx.stroke(); cx.lineWidth = 22; cx.strokeStyle = C.road; cx.stroke();
+  cx.restore();
+  // Esplanade
+  polyPath([axisPt(-0.02, 0), AX_B]); cx.lineWidth = 95; cx.strokeStyle = '#55555e'; cx.lineCap = 'butt'; cx.stroke(); cx.lineCap = 'round';
+  for (let t = 0.05; t < 1; t += 0.05) { const p = axisPt(t, 0); cx.fillStyle = '#62626c'; cx.fillRect(p.x - 6, p.y - 6, 12, 12); }
+
+  // roads
+  for (const r of ROADS) { stroke(r.pts, r.w + 6, C.roadEdge); }
+  for (const r of ROADS) { stroke(r.pts, r.w, r.motorway ? C.moto : C.road); if (z > 0.5) stroke(r.pts, 1.5, r.motorway ? '#c9a740' : '#77777f', [10, 12]); }
+  // bridges
+  for (const b of BRIDGES) { cx.beginPath(); cx.arc(b.x, b.y, 4, 0, 7); cx.fillStyle = '#888'; cx.fill(); }
+
+  // RER A
+  stroke(BRANCH_A1, Math.max(8, 2.5 / z), '#7a1018', [30, 22]);
+  for (let i = 0; i < TRACK.length - 1; i++) {
+    const a = TRACK[i], b = TRACK[i + 1], tun = a.tun && b.tun;
+    const tw = Math.max(9, 3.5 / z);
+    if (tun) stroke([a, b], tw, 'rgba(227,5,27,.6)', [26 * tw / 9, 18 * tw / 9]);
+    else { stroke([a, b], tw + 7, '#111'); stroke([a, b], tw, C.rer); }
+  }
+
+  // buildings (visible only)
+  const pad = 300;
+  for (const b of BUILDINGS) {
+    if (b.cx < view.x0 - pad || b.cx > view.x1 + pad || b.cy < view.y0 - pad || b.cy > view.y1 + pad) continue;
+    const off = Math.min(60, b.ht * 0.25);
+    if (z > 0.3) { cx.save(); cx.globalAlpha = 0.45; drawRect({ ...b, cx: b.cx + off * 0.7, cy: b.cy + off }, '#000'); cx.restore(); }
+    if (b.tower) { drawRect(b, '#5b6f86'); drawRect({ ...b, w: b.w * 0.6, h: b.h * 0.6 }, '#8aa3bf'); }
+    else if (b.mall) drawRect(b, '#4b3f52');
+    else drawRect(b, b.shade > 0.5 ? C.block : C.blockHi);
+  }
+  // Grande Arche (hollow cube)
+  cx.save(); cx.translate(ARCHE.x, ARCHE.y); cx.rotate(AX_ANG);
+  cx.fillStyle = 'rgba(0,0,0,.45)'; cx.fillRect(-ARCHE.s / 2 + 25, -ARCHE.s / 2 + 35, ARCHE.s, ARCHE.s);
+  cx.fillStyle = '#e8e8ea'; cx.fillRect(-ARCHE.s / 2, -ARCHE.s / 2, ARCHE.s, ARCHE.s);
+  cx.fillStyle = C.dalle; cx.fillRect(-ARCHE.s / 2 + 18, -ARCHE.s / 2 + 18, ARCHE.s - 36, ARCHE.s - 36);
+  cx.restore();
+  // CNIT (triangle)
+  cx.save(); cx.translate(CNIT.x, CNIT.y); cx.rotate(AX_ANG);
+  cx.beginPath(); const s = CNIT.s / 2; cx.moveTo(-s, s * .8); cx.lineTo(s, s * .8); cx.lineTo(0, -s); cx.closePath();
+  cx.fillStyle = '#9aa6b2'; cx.fill(); cx.lineWidth = 4; cx.strokeStyle = '#cfd8e0'; cx.stroke();
+  cx.restore();
+
+  // stations
+  for (const st of STATIONS) {
+    cx.beginPath(); cx.arc(st.x, st.y, 90, 0, 7); cx.fillStyle = 'rgba(227,5,27,.10)'; cx.fill();
+    cx.lineWidth = 2 / z; cx.strokeStyle = 'rgba(227,5,27,.6)'; cx.stroke();
+    // platform
+    const i = st.idx, a = TRACK[Math.max(0, i - 1)], b = TRACK[i + 1], ang = Math.atan2(b.y - a.y, b.x - a.x);
+    cx.save(); cx.translate(st.x, st.y); cx.rotate(ang); cx.fillStyle = '#ddd'; cx.fillRect(-110, -18, 220, 8); cx.fillRect(-110, 10, 220, 8); cx.restore();
+  }
+
+  // train
+  if (train) {
+    for (let k = 0; k < 5; k++) {
+      const p = along(TRACK, TRACK_L, train.s - train.dir * k * 26);
+      cx.save(); cx.translate(p.x, p.y); cx.rotate(p.ang);
+      cx.fillStyle = '#f2f2f2'; cx.fillRect(-12, -7, 24, 14);
+      cx.fillStyle = C.rer; cx.fillRect(-12, -2, 24, 4);
+      cx.fillStyle = '#1b3f8f'; cx.fillRect(-12, -7, 24, 2);
+      cx.restore();
+    }
+  }
+  cx.restore();
+}
+
+function drawLabels() {
+  const z = cam.z;
+  cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  // towns
+  cx.font = `bold ${z < 0.2 ? 11 : 14}px "Courier New", monospace`;
+  for (const t of TOWNS) { const [sx, sy] = toScreen(t.x, t.y); cx.fillStyle = 'rgba(255,255,255,.35)'; cx.fillText(t.n, sx, sy); }
+  if (z > 0.25) {
+    cx.font = 'italic 12px "Courier New", monospace';
+    { const p = SEINE[17]; const [sx, sy] = toScreen(p.x - 40, p.y + 140); cx.fillStyle = '#5c9bd1'; cx.fillText('La Seine', sx, sy); }
+    for (const b of BRIDGES) { const [sx, sy] = toScreen(b.x, b.y); cx.fillStyle = '#aaa'; cx.fillText(b.name, sx, sy - 16); }
+    for (const k of PARKS) if (k.name) { const [sx, sy] = toScreen(k.x, k.y); cx.fillStyle = '#6fbf83'; cx.fillText(k.name, sx, sy); }
+    { const p = ROADS[ROADS.length - 1].pts[1]; const [sx, sy] = toScreen(p.x, p.y); cx.fillStyle = '#c9a740'; cx.fillText('A14', sx, sy - 18); }
+    { const [sx, sy] = toScreen(BRANCH_A1[3].x, BRANCH_A1[3].y); cx.fillStyle = '#c33'; cx.fillText('RER A1 → St-Germain-en-Laye', sx, sy + 18); }
+    { const p = TRACK[TRACK.length - 2]; const [sx, sy] = toScreen(p.x, p.y); cx.fillStyle = '#e33'; cx.fillText('→ Sartrouville · Cergy / Poissy', sx, sy - 18); }
+    { const p = TRACK[1]; const [sx, sy] = toScreen(p.x, p.y); cx.fillStyle = '#e33'; cx.fillText('→ Paris (Étoile)', sx, sy - 18); }
+  }
+  if (z > 0.6) {
+    cx.font = 'bold 11px "Courier New", monospace';
+    for (const b of SPECIAL) { const [sx, sy] = toScreen(b.cx, b.cy); cx.fillStyle = '#fff'; cx.fillText(b.name, sx, sy - 4); }
+    let [sx, sy] = toScreen(ARCHE.x, ARCHE.y); cx.fillStyle = '#000'; cx.fillText('GRANDE ARCHE', sx, sy);
+    [sx, sy] = toScreen(CNIT.x, CNIT.y); cx.fillText('CNIT', sx, sy + 20);
+    { const p = axisPt(0.6, 0); [sx, sy] = toScreen(p.x, p.y); cx.fillStyle = '#ccc'; cx.fillText('Esplanade de La Défense', sx, sy); }
+  }
+  // station signs (always)
+  for (const st of STATIONS) {
+    const [sx, sy] = toScreen(st.x, st.y);
+    cx.fillStyle = '#fff'; roundRect(sx - 15, sy - 15, 30, 30, 6); cx.fill();
+    cx.fillStyle = '#1b3f8f'; cx.font = 'bold 9px Arial, sans-serif'; cx.fillText('RER', sx, sy - 7);
+    cx.beginPath(); cx.arc(sx, sy + 5, 7, 0, 7); cx.fillStyle = C.rer; cx.fill();
+    cx.fillStyle = '#fff'; cx.font = 'bold 10px Arial, sans-serif'; cx.fillText('A', sx, sy + 6);
+    cx.font = 'bold 14px Impact, "Arial Narrow Bold", sans-serif'; cx.fillStyle = '#fff';
+    cx.strokeStyle = '#000'; cx.lineWidth = 4; cx.strokeText(st.full.toUpperCase(), sx, sy - 30); cx.fillText(st.full.toUpperCase(), sx, sy - 30);
+  }
+}
+function roundRect(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+
+function drawPlayer() {
+  if (train) return;
+  const [sx, sy] = toScreen(player.x, player.y);
+  cx.save(); cx.translate(sx, sy);
+  cx.beginPath(); cx.ellipse(2, 5, 9, 5, 0, 0, 7); cx.fillStyle = 'rgba(0,0,0,.5)'; cx.fill();
+  cx.rotate(player.dir);
+  const sw = Math.sin(player.step * 0.25) * 4;
+  cx.fillStyle = '#111'; cx.fillRect(-4 + sw, -6, 6, 4); cx.fillRect(-4 - sw, 2, 6, 4);
+  cx.beginPath(); cx.arc(0, 0, 8, 0, 7); cx.fillStyle = '#fff'; cx.fill();
+  cx.beginPath(); cx.moveTo(14, 0); cx.lineTo(7, -5); cx.lineTo(7, 5); cx.closePath(); cx.fill();
+  cx.beginPath(); cx.arc(0, 0, 4.5, 0, 7); cx.fillStyle = '#e3051b'; cx.fill();
+  cx.restore();
+}
+
+function drawMinimap() {
+  const big = showBig, mw = big ? Math.min(W - 40, H - 120, 640) : Math.min(170, W * 0.32);
+  const bw = BOUNDS.b.x - BOUNDS.a.x, bh = BOUNDS.b.y - BOUNDS.a.y, s = mw / bw, mh = bh * s;
+  const ox = big ? (W - mw) / 2 : W - mw - 12, oy = big ? (H - mh) / 2 : Math.max(12, (window.visualViewport ? 0 : 0) + 12);
+  cx.save();
+  cx.fillStyle = 'rgba(0,0,0,.8)'; cx.fillRect(ox - 3, oy - 3, mw + 6, mh + 6);
+  cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.strokeRect(ox - 3, oy - 3, mw + 6, mh + 6);
+  cx.beginPath(); cx.rect(ox, oy, mw, mh); cx.clip();
+  cx.translate(ox, oy); cx.scale(s, s); cx.translate(-BOUNDS.a.x, -BOUNDS.a.y);
+  cx.fillStyle = C.ground; cx.fillRect(BOUNDS.a.x, BOUNDS.a.y, bw, bh);
+  cx.lineCap = 'round'; cx.lineJoin = 'round';
+  for (const k of PARKS) { cx.beginPath(); cx.ellipse(k.x, k.y, k.rx, k.ry, 0, 0, 7); cx.fillStyle = C.park; cx.fill(); }
+  stroke(SEINE, RIVER_W, '#2a6fa8');
+  cx.save(); cx.translate(CIRC.c.x, CIRC.c.y); cx.rotate(AX_ANG); cx.beginPath(); cx.ellipse(0, 0, CIRC.a, CIRC.b, 0, 0, 7); cx.fillStyle = '#4a4a55'; cx.fill(); cx.restore();
+  for (const r of ROADS) stroke(r.pts, 2 / s, '#666');
+  stroke(TRACK, 4 / s, C.rer);
+  for (const st of STATIONS) { cx.beginPath(); cx.arc(st.x, st.y, 5 / s, 0, 7); cx.fillStyle = '#fff'; cx.fill(); }
+  cx.beginPath(); cx.arc(player.x, player.y, 4.5 / s, 0, 7); cx.fillStyle = '#ffd400'; cx.fill();
+  cx.lineWidth = 1.5 / s; cx.strokeStyle = '#ffd400'; cx.strokeRect(cam.x - W / 2 / cam.z, cam.y - H / 2 / cam.z, W / cam.z, H / cam.z);
+  cx.restore();
+  if (big) {
+    cx.font = 'bold 12px "Courier New", monospace'; cx.textAlign = 'center';
+    for (const st of STATIONS) { const x = ox + (st.x - BOUNDS.a.x) * s, y = oy + (st.y - BOUNDS.a.y) * s; cx.fillStyle = '#fff'; cx.fillText(st.name, x, y - 12); }
+    cx.fillStyle = '#aaa'; cx.fillText('M to close', W / 2, oy + mh + 18);
+  }
+}
+
+function drawJoystick() {
+  if (!joy) return;
+  cx.beginPath(); cx.arc(joy.ox, joy.oy, 50, 0, 7); cx.strokeStyle = 'rgba(255,255,255,.4)'; cx.lineWidth = 2; cx.stroke();
+  const l = Math.hypot(joy.dx, joy.dy), k = l > 50 ? 50 / l : 1;
+  cx.beginPath(); cx.arc(joy.ox + joy.dx * k, joy.oy + joy.dy * k, 20, 0, 7); cx.fillStyle = 'rgba(255,255,255,.5)'; cx.fill();
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt);
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawWorld(); drawLabels(); drawPlayer(); drawJoystick(); drawMinimap();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
