@@ -979,7 +979,7 @@ let real = null, calib = 0, lastAttr = 0;
 const ROOT_HEIGHT = 80; // ellipsoid height (m) placed at y = 0 before calibration: ground near Houilles ≈ 35 m + geoid ≈ 45 m
 function startReal(key) {
   real = setupRealCity(THREE, { scene, camera, renderer, lat: LAT0, lon: LON0, key, height: ROOT_HEIGHT, onStatus: (st, msg) => {
-    if (st === 'error') toast('GOOGLE 3D ERROR', /403|denied|key/i.test(msg) ? 'check the API key (Map Tiles API enabled?)' : msg.slice(0, 60));
+    if (st === 'error') toast('GOOGLE 3D ERROR', /40[03]|denied|key/i.test(msg) ? 'key refused: check it and that the Map Tiles API is enabled' : msg.slice(0, 60));
   } });
   world.children.forEach(o => { if (o.userData.city || o.userData.open) o.visible = false; });
   STATIONS.forEach(st => { if (!st.under) st.people.visible = false; });
