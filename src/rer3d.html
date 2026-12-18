@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>KANEL GANG — RER A Night Drive</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: #05020f; color: #fff; overflow: hidden; touch-action: none; }
+  body { font-family: Tahoma, Verdana, "Trebuchet MS", sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+
+  /* ---------- Y2K chrome / aqua kit ---------- */
+  .chrome {
+    font-family: "Arial Black", "Trebuchet MS", Verdana, sans-serif; font-style: italic; letter-spacing: .02em;
+    background: linear-gradient(180deg, #ffffff 0%, #d7e6ff 38%, #6c7ea8 50%, #e9f2ff 62%, #a9c3ff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 6px rgba(120, 220, 255, .55)) drop-shadow(0 2px 0 #1a0638);
+  }
+  .pill {
+    background: linear-gradient(180deg, rgba(160, 235, 255, .38) 0%, rgba(40, 90, 200, .28) 48%, rgba(10, 20, 70, .55) 52%, rgba(60, 20, 120, .45) 100%);
+    border: 1.5px solid rgba(190, 240, 255, .75); border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 0 18px rgba(80, 200, 255, .35), 0 0 2px #000;
+    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  }
+  .hud { position: fixed; pointer-events: none; z-index: 2; }
+  #top { top: max(10px, env(safe-area-inset-top)); left: 10px; padding: 8px 16px 9px 10px; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 20px); }
+  .logo { flex: none; width: 46px; height: 46px; border-radius: 10px; background: #fff; color: #1b3f8f; display: grid; place-items: center; font: 900 11px Arial, sans-serif; line-height: 1; box-shadow: 0 0 10px rgba(255,255,255,.5); }
+  .logo b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #e3051b; color: #fff; font-size: 15px; margin-top: 2px; }
+  #nextLbl { font-size: 10px; letter-spacing: .25em; color: #9fe8ff; text-transform: uppercase; }
+  #nextName { font-size: clamp(15px, 3.6vw, 24px); line-height: 1.05; }
+  #nextDist { font-size: 11px; color: #ffd6fa; margin-top: 1px; }
+
+  #speedo { left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); padding: 8px 22px 10px; text-align: center; min-width: 200px; }
+  #spd { font-size: clamp(34px, 8vw, 54px); line-height: 1; }
+  #spd small { font-size: .35em; }
+  .bars { display: flex; gap: 3px; justify-content: center; margin-top: 6px; }
+  .bars i { width: 12px; height: 8px; border-radius: 3px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); }
+  .bars i.p { background: #3dffb0; box-shadow: 0 0 8px #3dffb0; }
+  .bars i.b { background: #ff3d8b; box-shadow: 0 0 8px #ff3d8b; }
+  #mode { font-size: 10px; letter-spacing: .2em; color: #bfefff; margin-top: 4px; }
+
+  #line { right: 10px; top: 50%; transform: translateY(-50%); padding: 14px 10px; width: 64px; height: min(52vh, 360px); }
+  #line .rail { position: absolute; left: 50%; top: 18px; bottom: 18px; width: 6px; margin-left: -3px; border-radius: 3px; background: linear-gradient(#ff4f6d, #e3051b); box-shadow: 0 0 10px #e3051b; }
+  #line .st { position: absolute; left: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; border: 3px solid #e3051b; }
+  #line .st span { position: absolute; right: 18px; top: -3px; white-space: nowrap; font-size: 10px; font-weight: bold; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+  #line .tr { position: absolute; left: 50%; width: 22px; height: 10px; margin: -5px 0 0 -11px; border-radius: 5px; background: #8ff3ff; box-shadow: 0 0 10px #8ff3ff; }
+
+  #toast { left: 0; right: 0; top: 26%; text-align: center; font-size: clamp(26px, 7vw, 56px); opacity: 0; transition: opacity .35s, transform .35s; transform: scale(.9); }
+  #toast.on { opacity: 1; transform: scale(1); }
+  #toast small { display: block; font-size: .32em; letter-spacing: .3em; margin-top: 4px; }
+  #score { top: max(10px, env(safe-area-inset-top)); right: 10px; padding: 6px 12px; font-size: 11px; text-align: right; line-height: 1.5; }
+  #score b { font-size: 15px; color: #fff; }
+  #where { left: 12px; bottom: max(16px, env(safe-area-inset-bottom)); font-size: 11px; letter-spacing: .2em; color: #c7b8ff; text-shadow: 0 0 6px #000; }
+
+  #pad { position: fixed; right: 10px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; display: grid; grid-template-columns: repeat(2, 66px); gap: 8px; }
+  #pad button, #start button {
+    font: 900 12px "Arial Black", Verdana, sans-serif; color: #fff; letter-spacing: .05em; height: 50px; border-radius: 25px; cursor: pointer;
+    border: 1.5px solid rgba(200, 245, 255, .9);
+    background: linear-gradient(180deg, #b9f3ff 0%, #2fa6ff 45%, #0a4fd6 55%, #5a2dff 100%);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.8), 0 0 14px rgba(70, 190, 255, .55);
+    text-shadow: 0 1px 0 #002a6b;
+  }
+  #pad button.brk { background: linear-gradient(180deg, #ffd0ec 0%, #ff4fa8 45%, #c4006a 55%, #7a1bff 100%); box-shadow: inset 0 2px 0 rgba(255,255,255,.8), 0 0 14px rgba(255, 80, 170, .55); }
+  #pad button:active, #pad button.on { filter: brightness(1.4); transform: translateY(1px); }
+  @media (hover: hover) and (pointer: fine) { #pad { display: none; } }
+  @media (hover: none), (pointer: coarse) {
+    #line { top: max(110px, 16vh); transform: none; height: 30vh; width: 54px; }
+    #speedo { left: 10px; transform: none; min-width: 0; width: calc(100vw - 172px); max-width: 230px; padding: 6px 10px 8px; }
+    #speedo .bars i { width: 8px; }
+    #where { display: none; }
+    #score { font-size: 10px; }
+  }
+
+  #fx { position: fixed; inset: 0; pointer-events: none; z-index: 1;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
+
+  #start { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 20px;
+    background: radial-gradient(ellipse at 50% 40%, rgba(90, 30, 160, .75), rgba(5, 2, 20, .96) 70%); }
+  #start h1 { font-size: clamp(40px, 12vw, 110px); line-height: .92; }
+  #start .sub { font-size: clamp(12px, 3vw, 16px); letter-spacing: .35em; color: #9fe8ff; }
+  #start .keys { font-size: 12px; line-height: 1.9; color: #e2d9ff; max-width: 520px; padding: 12px 18px; }
+  #start .keys b { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 6px; background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.4); }
+  #start button { height: 56px; padding: 0 38px; font-size: 16px; animation: pulse 1.2s infinite; }
+  #start .note { font-size: 10px; color: #8c7fb8; max-width: 520px; }
+  #loading { font-size: 12px; letter-spacing: .3em; color: #9fe8ff; }
+  @keyframes pulse { 50% { filter: brightness(1.35); box-shadow: inset 0 2px 0 rgba(255,255,255,.8), 0 0 30px rgba(70, 190, 255, .9); } }
+</style>
+</head>
+<body>
+<div id="fx"></div>
+
+<div id="top" class="hud pill">
+  <div class="logo">RER<b>A</b></div>
+  <div><div id="nextLbl">Prochain arrêt</div><div id="nextName" class="chrome">—</div><div id="nextDist"></div></div>
+</div>
+<div id="score" class="hud pill">ARRÊTS <b id="sc1">0</b><br>PARFAITS <b id="sc2">0</b><br>VOYAGEURS <b id="sc3">0</b></div>
+<div id="line" class="hud pill"><div class="rail"></div></div>
+<div id="speedo" class="hud pill">
+  <div id="spd" class="chrome">000<small> km/h</small></div>
+  <div class="bars" id="bars"></div>
+  <div id="mode">CAB · ↑ POWER · ↓ BRAKE</div>
+</div>
+<div id="toast" class="hud chrome"></div>
+<div id="where" class="hud"></div>
+
+<div id="pad">
+  <button id="bPow">▲ POWER</button><button id="bBrk" class="brk">▼ BRAKE</button>
+  <button id="bDoor">DOORS</button><button id="bCam">CAM</button>
+  <button id="bRev">REVERSE</button><button id="bHorn" class="brk">HORN</button>
+</div>
+
+<div id="start">
+  <div class="sub">KANEL GANG PRESENTS</div>
+  <h1 class="chrome">RER A<br>NIGHT DRIVE</h1>
+  <div class="sub">LA DÉFENSE ⇄ NANTERRE-PRÉFECTURE ⇄ HOUILLES</div>
+  <div class="keys pill">
+    <b>↑</b>/<b>W</b> power · <b>↓</b>/<b>S</b> brake · <b>SPACE</b> emergency brake<br>
+    <b>O</b> doors (stop at the glowing marker) · <b>C</b> camera · <b>R</b> reverse cab · <b>H</b> horn
+  </div>
+  <div id="loading">LOADING CITY…</div>
+  <button id="go" style="display:none">▶ START</button>
+  <div class="note">The landmarks (Grande Arche, CNIT, towers, stations) are modelled from real positions and heights. Other city blocks are generated, so they look like the area but are not the exact buildings.</div>
+</div>
+<!--BUNDLE-->
+</body>
+</html>
