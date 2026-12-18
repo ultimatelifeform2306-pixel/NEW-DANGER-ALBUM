@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildTrain } from './train.js';
 import { setupRealCity } from './realcity.js';
+import OSM_TRACK from './rer_a_osm.json';
 
 // ============================================================ projection + map data
 const LAT0 = 48.91, LON0 = 2.22;
@@ -62,19 +63,15 @@ function inCirc(x, z, pad = 0) {
   return (u * u) / ((CIRC.a + pad) ** 2) + (v * v) / ((CIRC.b + pad) ** 2) < 1;
 }
 
-// RER A track: [lat, lon, rail height]. Underground through La Défense and Nanterre-Préfecture,
-// trench, then a viaduct over the Seine, then on the surface through Houilles.
-const TRACK_RAW = [
-  [48.8822, 2.3150, -14], [48.8835, 2.2850, -14], [48.8850, 2.2650, -14], [48.8885, 2.2500, -14],
-  [48.8920, 2.2382, -14], [48.8933, 2.2290, -14], [48.8946, 2.2200, -7.5], [48.8956, 2.2133, -7],
-  [48.8990, 2.2095, -7], [48.9040, 2.2068, -3], [48.9090, 2.2040, 3], [48.9135, 2.2005, 10],
-  [48.9175, 2.1980, 10], [48.9220, 2.1952, 3], [48.9262, 2.1924, 0.4], [48.9293, 2.1907, 0.4],
-  [48.9325, 2.1860, 0.4], [48.9370, 2.1740, 0.4], [48.9410, 2.1580, 0.4]
-];
+// RER A track: the real line from OpenStreetMap (route relation 2333442, RER A3), © OpenStreetMap contributors, ODbL.
+// Each point: [lat, lon, kind, layer]. Rail height comes from the kind: deep tunnel under La Défense,
+// shallower under Nanterre-Préfecture, viaduct over the Seine, otherwise on the ground.
+const railHeight = ([, lon, kind, layer]) => kind === 'tunnel' && layer < 0 ? (lon > 2.229 ? -14 : -7.5) : kind === 'bridge' ? (layer >= 3 ? 9 : 4) : 0.4;
+const TRACK_RAW = OSM_TRACK.map(p => [p[0], p[1], railHeight(p)]);
 const STATION_DEFS = [
-  { name: 'LA DÉFENSE', sub: 'Grande Arche', ll: [48.8920, 2.2382], under: true, W: 16 },
-  { name: 'NANTERRE-PRÉFECTURE', sub: 'Hauts-de-Seine', ll: [48.8956, 2.2133], under: true, W: 12 },
-  { name: 'HOUILLES', sub: 'Carrières-sur-Seine', ll: [48.9293, 2.1907], under: false, W: 10 }
+  { name: 'LA DÉFENSE', sub: 'Grande Arche', ll: [48.8915600, 2.2382349], under: true, W: 16 },
+  { name: 'NANTERRE-PRÉFECTURE', sub: 'Hauts-de-Seine', ll: [48.8972388, 2.2213230], under: true, W: 12 },
+  { name: 'HOUILLES', sub: 'Carrières-sur-Seine', ll: [48.9209123, 2.1838696], under: false, W: 10 }
 ];
 const PLAT_HALF = 115, TRAIN_LEN = 112, STOP_OFF = 108;
 
@@ -264,15 +261,22 @@ const trackCurve = new THREE.CatmullRomCurve3(TRACK_RAW.map(([a, b, e]) => { con
 const TL = trackCurve.getLength();
 const NS = Math.ceil(TL / 2), DS = TL / NS;
 const S = { pos: trackCurve.getSpacedPoints(NS), tan: [], right: [] };
+{ // smooth the height profile (ramps into tunnels and onto bridges)
+  const ys = S.pos.map(p => p.y), W = 45;
+  for (let i = 0; i <= NS; i++) { let a = 0, n = 0; for (let k = Math.max(0, i - W); k <= Math.min(NS, i + W); k++) { a += ys[k]; n++; } S.pos[i].y = a / n; }
+}
 for (let i = 0; i <= NS; i++) {
   const a = S.pos[Math.max(0, i - 1)], b = S.pos[Math.min(NS, i + 1)];
   const t = new THREE.Vector3().subVectors(b, a).normalize(); S.tan.push(t);
   S.right.push(new THREE.Vector3(-t.z, 0, t.x).normalize());
 }
+let REALY = null; // in REAL 3D mode: rail heights measured on Google's 3D city
 function at(s) {
   s = Math.max(0, Math.min(TL, s)); const f = s / DS, i = Math.min(NS - 1, Math.floor(f)), k = f - i;
+  const p = new THREE.Vector3().lerpVectors(S.pos[i], S.pos[i + 1], k);
+  if (REALY) p.y = REALY[i] + (REALY[i + 1] - REALY[i]) * k;
   return {
-    p: new THREE.Vector3().lerpVectors(S.pos[i], S.pos[i + 1], k),
+    p,
     t: new THREE.Vector3().lerpVectors(S.tan[i], S.tan[i + 1], k).normalize(),
     r: new THREE.Vector3().lerpVectors(S.right[i], S.right[i + 1], k).normalize()
   };
@@ -345,6 +349,15 @@ function ribbon(pts, hw, y, step = 0) {
   return g;
 }
 function densify(pts, step) { const out = []; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / step)); for (let k = 0; k < n; k++) out.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }); } out.push(pts[pts.length - 1]); return out; }
+{ // make the drawn Seine pass under the real RER A viaduct (the river line above is hand-placed)
+  const br = OSM_TRACK.filter(p => p[2] === 'bridge' && p[3] >= 3).map(p => P(p[0], p[1]));
+  const m = { x: br.reduce((a, p) => a + p.x, 0) / br.length, z: br.reduce((a, p) => a + p.z, 0) / br.length };
+  let bi = 0, bd = Infinity; SEINE.forEach((p, i) => { const d = (p.x - m.x) ** 2 + (p.z - m.z) ** 2; if (d < bd) { bd = d; bi = i; } });
+  const a = SEINE[Math.max(0, bi - 1)], b = SEINE[Math.min(SEINE.length - 1, bi + 1)];
+  let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz); dx /= l; dz /= l;
+  const off = (m.x - SEINE[bi].x) * dz - (m.z - SEINE[bi].z) * dx; // sideways distance to move
+  SEINE.forEach(p => { const w = Math.exp(-(((p.x - m.x) ** 2 + (p.z - m.z) ** 2) / (2 * 2200 ** 2))); p.x += dz * off * w; p.z -= dx * off * w; });
+}
 const SEINE_D = new THREE.CatmullRomCurve3(SEINE.map(p => new THREE.Vector3(p.x, 0, p.z))).getSpacedPoints(400).map(v => ({ x: v.x, z: v.z }));
 const waterMat = new THREE.MeshStandardMaterial({ color: '#0a1640', roughness: .12, metalness: .85, emissive: '#100a35', polygonOffset: true, polygonOffsetFactor: -2 });
 add(ribbon(SEINE_D, RIVER_HW + 8, 0.15), toon('#2b2244', { polygonOffset: true, polygonOffsetFactor: -1 }));
@@ -574,7 +587,7 @@ for (let i = 0; i < BRIDGES.length; i++) {
   for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.4, .4, RIVER_HW * 2 + 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 2.2, 3) })); l.position.set(s * 11, 1.4, 0); m.add(l); }
 }
 
-const markCity = (from = 0) => { for (let k = from; k < world.children.length; k++) world.children[k].userData.city = true; };
+const markCity = (from = 0) => { for (let k = from; k < world.children.length; k++) if (!world.children[k].userData.keep) world.children[k].userData.city = true; };
 markCity();
 // ============================================================ track structures
 const concrete = canvasTex(128, 128, (c, w) => { c.fillStyle = '#4a4560'; c.fillRect(0, 0, w, w); const r = rng(3); for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(${r() * 40 + 40},${r() * 40 + 40},${r() * 60 + 60},.4)`; c.fillRect(r() * w, r() * w, 2, 2); } c.fillStyle = '#3a3550'; c.fillRect(0, 0, w, 3); c.fillRect(0, 0, 3, w); }, true);
@@ -582,12 +595,21 @@ const tunnelMat = toon('#ffffff', { map: concrete, side: THREE.DoubleSide });
 const ballastTex = canvasTex(64, 64, (c, w) => { const r = rng(8); c.fillStyle = '#3b3640'; c.fillRect(0, 0, w, w); for (let i = 0; i < 300; i++) { const v = 50 + r() * 60; c.fillStyle = `rgb(${v},${v - 5},${v + 10})`; c.fillRect(r() * w, r() * w, 2 + r() * 2, 2 + r() * 2); } }, true);
 const railMat = new THREE.MeshStandardMaterial({ color: '#cfd6ff', metalness: 1, roughness: .25, emissive: '#2a2a44' });
 // ballast + rails everywhere
-add(sweep(0, NS, (i, y) => [[-2.6, y - .45], [-1.7, y - .05], [1.7, y - .05], [2.6, y - .45]], 2), toon('#ffffff', { map: ballastTex }));
-for (const u of [-.72, .72]) add(sweep(0, NS, (i, y) => [[u - .04, y], [u - .04, y + .16], [u + .04, y + .16], [u + .04, y]], 2), railMat);
+const isOpen = i => ZONES[i] === 'surface' || ZONES[i] === 'viaduct';
+const ballastMat = toon('#ffffff', { map: ballastTex });
+for (const open of [false, true]) for (const [a, b] of runs(i => isOpen(i) === open)) {
+  const objs = [add(sweep(a - 1, b + 1, (i, y) => [[-2.6, y - .45], [-1.7, y - .05], [1.7, y - .05], [2.6, y - .45]], 2), ballastMat)];
+  for (const u of [-.72, .72]) objs.push(add(sweep(a - 1, b + 1, (i, y) => [[u - .04, y], [u - .04, y + .16], [u + .04, y + .16], [u + .04, y]], 2), railMat));
+  if (open) objs.forEach(o => { o.userData.open = true; });
+}
 { // sleepers
-  const n = Math.floor(TL / .7), g = new THREE.BoxGeometry(2.5, .16, .26), inst = new THREE.InstancedMesh(g, toon('#5b5468'), n), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  for (let k = 0; k < n; k++) { const a = at(k * .7); q.setFromAxisAngle(up, -Math.atan2(a.t.z, a.t.x) + Math.PI / 2); m4.compose(a.p.clone().setY(a.p.y), q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(k, m4); }
-  world.add(inst);
+  const n = Math.floor(TL / .7), g = new THREE.BoxGeometry(2.5, .16, .26), sm = toon('#5b5468'), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const list = [[], []]; for (let k = 0; k < n; k++) list[isOpen(Math.round(k * .7 / DS)) ? 1 : 0].push(k * .7);
+  list.forEach((ss, open) => {
+    const inst = new THREE.InstancedMesh(g, sm, ss.length);
+    ss.forEach((sv, k) => { const a = at(sv); q.setFromAxisAngle(up, -Math.atan2(a.t.z, a.t.x) + Math.PI / 2); m4.compose(a.p, q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(k, m4); });
+    inst.userData.open = !!open; world.add(inst);
+  });
 }
 // tunnels: box section, roof flush with the ground, neon strips (cyan left, magenta right)
 for (const [a, b] of runs(i => ZONES[i] === 'tunnel')) {
@@ -603,6 +625,7 @@ for (const [a, b] of runs(i => ZONES[i] === 'tunnel')) {
   pts.forEach((i, k) => { for (const s of [-1, 1]) { const p = S.pos[i], r = S.right[i]; q.setFromAxisAngle(up, -Math.atan2(S.tan[i].z, S.tan[i].x) + Math.PI / 2); m4.compose(new THREE.Vector3(p.x + r.x * 4.85 * s, p.y + 4.2, p.z + r.z * 4.85 * s), q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(k * 2 + (s > 0 ? 1 : 0), m4); } });
   world.add(inst);
 }
+const openFrom = world.children.length;
 // trenches: retaining walls up to street level
 for (const [a, b] of runs(i => ZONES[i] === 'trench')) {
   add(sweep(a - 1, b + 1, (i, y) => [[-6, y - .7], [-6, 1.0], [-6.8, 1.0], [-6.8, 0]]), tunnelMat);
@@ -630,6 +653,7 @@ for (const [a, b] of runs(i => ZONES[i] === 'viaduct')) {
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
   world.add(new THREE.Line(wg, new THREE.LineBasicMaterial({ color: '#9c94c8' })));
 }
+for (let k = openFrom; k < world.children.length; k++) world.children[k].userData.open = true;
 
 // ============================================================ stations
 function signTex(name, sub, w = 1024, h = 160) {
@@ -651,6 +675,7 @@ const people = [];
 const tileTex = canvasTex(128, 128, (c, w) => { c.fillStyle = '#e9e4f5'; c.fillRect(0, 0, w, w); c.strokeStyle = '#b4acd0'; c.lineWidth = 3; for (let i = 0; i <= w; i += 32) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, w); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(w, i); c.stroke(); } }, true);
 const floorTex = canvasTex(128, 128, (c, w) => { c.fillStyle = '#8e88a6'; c.fillRect(0, 0, w, w); c.fillStyle = '#7a7494'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) c.fillRect(i * 32, j * 32, 32, 32); }, true);
 for (const st of STATIONS) {
+  const stFrom = world.children.length;
   const top = st.elev + 1.1, W = st.W, i0 = st.i0, i1 = st.i1;
   const sign = new THREE.MeshBasicMaterial({ map: signTex(st.name, st.sub), color: new THREE.Color(1.25, 1.25, 1.25), side: THREE.DoubleSide });
   // platforms on both sides
@@ -677,9 +702,9 @@ for (const st of STATIONS) {
   // stop markers (where the head of the train should stop, both directions)
   for (const d of [1, -1]) {
     const a = at(st.sc + d * STOP_OFF), m = new THREE.Mesh(new THREE.BoxGeometry(.5, 2.6, .5), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 3, .3) }));
-    m.position.copy(a.p).addScaledVector(a.r, 2.4).setY(top + 1.3); world.add(m);
+    m.position.copy(a.p).addScaledVector(a.r, 2.4).setY(top + 1.3); world.add(m); m.userData.keep = true; st.markers = (st.markers || []).concat(m);
     const lbl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .8), new THREE.MeshBasicMaterial({ map: canvasTex(128, 64, (c) => { c.fillStyle = '#111'; c.fillRect(0, 0, 128, 64); c.fillStyle = '#ffe14a'; c.font = 'bold 44px Arial'; c.textAlign = 'center'; c.fillText('STOP', 64, 48); }), side: THREE.DoubleSide }));
-    lbl.position.copy(m.position).setY(top + 2.9); lbl.lookAt(lbl.position.clone().addScaledVector(a.t, -d)); world.add(lbl);
+    lbl.position.copy(m.position).setY(top + 2.9); lbl.lookAt(lbl.position.clone().addScaledVector(a.t, -d)); world.add(lbl); lbl.userData.keep = true; st.markers.push(lbl);
   }
   if (st.under) {
     // hall: tiled walls, flat ceiling under the street, pillars, light strips
@@ -730,6 +755,7 @@ for (const st of STATIONS) {
     const o = new THREE.Group(); o.add(m, h, new THREE.Mesh(hullGeo(pg), OUTLINE)); o.position.copy(a.p).addScaledVector(a.r, u).setY(top); o.rotation.y = r() * 7;
     o.scale.setScalar(.9 + r() * .25); grp.add(o);
   }
+  if (!st.under) markCity(stFrom);
 }
 
 // ============================================================ moving cars on roads
@@ -955,18 +981,44 @@ function startReal(key) {
   real = setupRealCity(THREE, { scene, camera, renderer, lat: LAT0, lon: LON0, key, height: ROOT_HEIGHT, onStatus: (st, msg) => {
     if (st === 'error') toast('GOOGLE 3D ERROR', /403|denied|key/i.test(msg) ? 'check the API key (Map Tiles API enabled?)' : msg.slice(0, 60));
   } });
-  world.children.forEach(o => { if (o.userData.city) o.visible = false; });
+  world.children.forEach(o => { if (o.userData.city || o.userData.open) o.visible = false; });
+  STATIONS.forEach(st => { if (!st.under) st.people.visible = false; });
+  REALY = new Float32Array(S.pos.map(p => p.y));
   $('attr').style.display = 'block';
   toast('REAL 3D', 'Google Photorealistic 3D Tiles · N = day / night');
+}
+// Rail heights on open track, measured by casting rays down onto the real 3D city.
+// Road bridges and trees over the line are filtered out with a median.
+const RAW = new Float32Array(NS + 1).fill(NaN); let scanI = 0;
+function measureRails() {
+  const f = Math.round(sFront() / DS), lo = Math.max(0, f - 450), hi = Math.min(NS, f + 450);
+  if (scanI < lo || scanI > hi) scanI = lo;
+  for (let n = 0; n < 24; n++) {
+    const i = scanI; scanI += 5; if (scanI > hi) scanI = lo;
+    if (!(ZONES[i] === 'surface' || ZONES[i] === 'viaduct' || ZONES[i] === 'trench')) continue;
+    const p = S.pos[i], h = real.surfaceAt(p.x, p.z, Math.max(p.y, 0) + 120);
+    if (h !== null) RAW[i] = h;
+  }
+  for (let i = lo; i <= hi; i++) {
+    if (!(ZONES[i] === 'surface' || ZONES[i] === 'viaduct' || ZONES[i] === 'trench')) { REALY[i] += (S.pos[i].y - REALY[i]) * .2; continue; }
+    const v = []; for (let k = i - 30; k <= i + 30; k += 5) { const j = Math.min(NS, Math.max(0, k)); if (!isNaN(RAW[j])) v.push(RAW[j]); }
+    if (v.length < 4) continue;
+    v.sort((a, b) => a - b); const med = v[Math.floor(v.length / 2)];
+    const portal = ZONES[i] === 'trench' ? .5 : 1; // blend toward the tunnel profile near portals
+    const target = med * portal + S.pos[i].y * (1 - portal);
+    REALY[i] += (target - REALY[i]) * .15;
+  }
 }
 function realTick(t) {
   real.update();
   if (t - lastAttr > 1) { lastAttr = t; $('attr').textContent = 'Google' + (real.attributions() ? ' · ' + real.attributions() : '') + (real.loading() ? ' · loading…' : ''); }
-  // Height calibration: put the real ground around Houilles station at y = 0 (the rail level there).
+  measureRails();
+  // Height calibration: put the real ground around Nanterre-Préfecture (covered station) at y = 0,
+  // so the underground halls and tunnels sit just under the real streets.
   if (calib < 2 && t > 2 + calib * 6) {
-    const st = STATIONS[2], hs = [];
+    const st = STATIONS[1], hs = [];
     for (let k = 0; k < 16; k++) { const a = at(st.sc + (k - 8) * 25), side = k % 2 ? 1 : -1, p = a.p.clone().addScaledVector(a.r, side * (14 + (k % 3) * 6)); const h = real.surfaceAt(p.x, p.z); if (h !== null) hs.push(h); }
-    if (hs.length >= 6) { hs.sort((a, b) => a - b); const g = hs[Math.floor(hs.length * 0.25)]; real.tiles.group.position.y -= g; calib++; }
+    if (hs.length >= 6) { hs.sort((a, b) => a - b); const g = hs[Math.floor(hs.length * 0.25)]; real.tiles.group.position.y -= g; real.tiles.group.updateMatrixWorld(true); for (let i = 0; i <= NS; i++) if (!isNaN(RAW[i])) RAW[i] -= g; calib++; }
   }
 }
 window.__game = { get real() { return real; }, startReal, train, STATIONS, at, TL, onPress, keys, setCam: m => { camMode = m; snapNext = true; }, freeCam: (p, l) => { freeCam = p ? [new THREE.Vector3(...p), new THREE.Vector3(...l)] : null; }, P, ZONES, DS };
