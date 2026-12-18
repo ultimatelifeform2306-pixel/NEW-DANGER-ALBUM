@@ -76,6 +76,7 @@
   #fx { position: fixed; inset: 0; pointer-events: none; z-index: 1;
     background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); mix-blend-mode: multiply; }
 
+  #start { overflow-y: auto; }
   #start { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 20px;
     background: radial-gradient(ellipse at 50% 40%, rgba(90, 30, 160, .75), rgba(5, 2, 20, .96) 70%); }
   #start h1 { font-size: clamp(40px, 12vw, 110px); line-height: .92; }
@@ -83,6 +84,14 @@
   #start .keys { font-size: 12px; line-height: 1.9; color: #e2d9ff; max-width: 520px; padding: 12px 18px; }
   #start .keys b { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 6px; background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.4); }
   #start button { height: 56px; padding: 0 38px; font-size: 16px; animation: pulse 1.2s infinite; }
+  #start .real { padding: 10px 14px; max-width: 520px; width: 100%; font-size: 12px; text-align: left; }
+  #start .real b.chrome { font-size: 15px; }
+  #start .real .row { display: flex; gap: 8px; margin: 8px 0 4px; }
+  #start .real input { flex: 1; min-width: 0; height: 44px; border-radius: 22px; border: 1.5px solid rgba(200,245,255,.8); background: rgba(5,2,25,.6); color: #fff; padding: 0 16px; font: 16px Tahoma, Verdana, sans-serif; }
+  #start .real button { animation: none; height: 44px; padding: 0 16px; font-size: 13px; }
+  #start .real details { color: #cfc4ff; line-height: 1.6; }
+  #start .real summary { cursor: pointer; color: #9fe8ff; }
+  #attr { left: 12px; bottom: max(36px, calc(env(safe-area-inset-bottom) + 22px)); font: 11px Arial, sans-serif; color: #fff; text-shadow: 0 0 3px #000; display: none; max-width: 60vw; }
   #start .note { font-size: 10px; color: #8c7fb8; max-width: 520px; }
   #loading { font-size: 12px; letter-spacing: .3em; color: #9fe8ff; }
   @keyframes pulse { 50% { filter: brightness(1.35); box-shadow: inset 0 2px 0 rgba(255,255,255,.8), 0 0 30px rgba(70, 190, 255, .9); } }
@@ -104,6 +113,7 @@
 </div>
 <div id="toast" class="hud chrome"></div>
 <div id="where" class="hud"></div>
+<div id="attr" class="hud"></div>
 
 <div id="pad">
   <button id="bPow">▲ POWER</button><button id="bBrk" class="brk">▼ BRAKE</button>
@@ -117,10 +127,20 @@
   <div class="sub">LA DÉFENSE ⇄ NANTERRE-PRÉFECTURE ⇄ HOUILLES</div>
   <div class="keys pill">
     <b>↑</b>/<b>W</b> power · <b>↓</b>/<b>S</b> brake · <b>SPACE</b> emergency brake<br>
-    <b>O</b> doors (stop at the glowing marker) · <b>C</b> camera · <b>R</b> reverse cab · <b>H</b> horn
+    <b>O</b> doors (stop at the glowing marker) · <b>C</b> camera · <b>R</b> reverse cab · <b>H</b> horn · <b>N</b> day/night (real 3D)
   </div>
   <div id="loading">LOADING CITY…</div>
-  <button id="go" style="display:none">▶ START</button>
+  <button id="go" style="display:none">▶ START (ANIME CITY)</button>
+  <div class="real pill">
+    <b class="chrome">REAL 3D — GOOGLE MAPS CITY</b>
+    <div class="row"><input id="gkey" type="password" placeholder="Google Maps API key" autocomplete="off" spellcheck="false"><button id="goReal">▶ REAL 3D</button></div>
+    <details id="keyHelp"><summary>How to get a key</summary>
+      1. console.cloud.google.com → create a project (billing must be on; Google gives a free monthly quota).<br>
+      2. APIs &amp; Services → Library → enable <b>Map Tiles API</b>.<br>
+      3. Credentials → Create API key → paste it here. It stays in this browser only.<br>
+      Works when this file is opened in a normal browser (not inside the Claude preview).
+    </details>
+  </div>
   <div class="note">The landmarks (Grande Arche, CNIT, towers, stations) are modelled from real positions and heights. Other city blocks are generated, so they look like the area but are not the exact buildings.</div>
 </div>
 <!--BUNDLE-->

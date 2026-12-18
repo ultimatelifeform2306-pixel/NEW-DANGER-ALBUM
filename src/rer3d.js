@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildTrain } from './train.js';
+import { setupRealCity } from './realcity.js';
 
 // ============================================================ projection + map data
 const LAT0 = 48.91, LON0 = 2.22;
@@ -573,6 +574,8 @@ for (let i = 0; i < BRIDGES.length; i++) {
   for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.4, .4, RIVER_HW * 2 + 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 2.2, 3) })); l.position.set(s * 11, 1.4, 0); m.add(l); }
 }
 
+const markCity = (from = 0) => { for (let k = from; k < world.children.length; k++) world.children[k].userData.city = true; };
+markCity();
 // ============================================================ track structures
 const concrete = canvasTex(128, 128, (c, w) => { c.fillStyle = '#4a4560'; c.fillRect(0, 0, w, w); const r = rng(3); for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(${r() * 40 + 40},${r() * 40 + 40},${r() * 60 + 60},.4)`; c.fillRect(r() * w, r() * w, 2, 2); } c.fillStyle = '#3a3550'; c.fillRect(0, 0, w, 3); c.fillRect(0, 0, 3, w); }, true);
 const tunnelMat = toon('#ffffff', { map: concrete, side: THREE.DoubleSide });
@@ -702,6 +705,7 @@ for (const st of STATIONS) {
     }
   } else {
     // surface station: canopies, lamps, station building
+    const cityFrom = world.children.length;
     for (const s of [-1, 1]) {
       add(sweep(Math.round((st.sc - 70) / DS), Math.round((st.sc + 70) / DS), (i, y) => s > 0 ? [[2.4, top + 4.4], [W - .5, top + 4.9], [W - .5, top + 4.6], [2.4, top + 4.1], [2.4, top + 4.4]] : [[-(W - .5), top + 4.9], [-2.4, top + 4.4], [-2.4, top + 4.1], [-(W - .5), top + 4.6], [-(W - .5), top + 4.9]]), toon('#d7d1ee', { side: THREE.DoubleSide }));
       add(sweep(Math.round((st.sc - 70) / DS), Math.round((st.sc + 70) / DS), (i, y) => [[s * 3, top + 4.0], [s * 4, top + 4.0]]), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.5, 2.2), side: THREE.DoubleSide }));
@@ -713,6 +717,7 @@ for (const st of STATIONS) {
     const bld = landmark(new THREE.BoxGeometry(46, 11, 16).translate(0, 5.5, 0), windowMat('#c7b9a6', { win: [3, 3.4], lit: .7 }), bp.x, bp.z, -Math.atan2(a.t.z, a.t.x) + Math.PI / 2 + Math.PI / 2, 0);
     const big = new THREE.Mesh(new THREE.PlaneGeometry(30, 4.6), new THREE.MeshBasicMaterial({ map: signTex(st.name + ' – CARRIÈRES-SUR-SEINE', null, 1600, 240), color: new THREE.Color(1.3, 1.3, 1.3), side: THREE.DoubleSide }));
     big.position.copy(bp).setY(14); big.lookAt(big.position.clone().addScaledVector(a.r, 1)); world.add(big);
+    markCity(cityFrom);
   }
   // people waiting on the platforms (anime silhouettes)
   const r = rng(Math.floor(st.sc));
@@ -740,7 +745,7 @@ const cars = [];
     body.setColorAt(i, c.set(['#e3051b', '#2fa6ff', '#ffffff', '#ffd35c', '#1d1a2c', '#9d7bff'][i % 6]));
     lights.setColorAt(i * 2, new THREE.Color(4, 4, 3.5)); lights.setColorAt(i * 2 + 1, new THREE.Color(4, .2, .3));
   }
-  world.add(body, lights); scene.userData.cars = { body, lights };
+  world.add(body, lights); body.userData.city = lights.userData.city = true; scene.userData.cars = { body, lights };
 }
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 function updateCars(dt) {
@@ -806,6 +811,7 @@ let camMode = 0;
 function onPress(k) {
   if (k === 'c') { camMode = (camMode + 1) % CAMS.length; toast(CAMS[camMode] + ' CAM'); }
   if (k === 'h') horn();
+  if (k === 'n' && real) { real.setNight(!real.night); toast(real.night ? 'NIGHT' : 'DAY'); }
   if (k === 'r') { if (train.doors) toast('DOORS OPEN', 'wait for the doors to close'); else if (train.v < .1) { train.dir *= -1; toast('CAB SWITCHED', train.dir > 0 ? '→ HOUILLES' : '→ LA DÉFENSE'); } else toast('STOP FIRST', 'reverse only when stopped'); }
   if (k === 'o') doors();
 }
@@ -897,10 +903,10 @@ function update(dt, t) {
   scene.userData.sky.position.copy(camera.position); scene.userData.stars.position.copy(camera.position);
   scene.userData.moon.position.copy(camera.position).addScaledVector(MOON_DIR, 9000);
   const camUnder = camera.position.y < -0.3;
-  scene.fog.density = camUnder ? 0.012 : 0.00042; scene.fog.color.copy(camUnder ? FOG_UNDER : FOG);
+  scene.fog.density = camUnder ? 0.012 : real ? 0.00018 : 0.00042; scene.fog.color.copy(camUnder ? FOG_UNDER : FOG);
 
   // world animation
-  updateCars(dt);
+  if (!real) updateCars(dt); else realTick(t);
   beacons.forEach((b, i) => { b.visible = ((t * 0.9 + i * .13) % 1.6) < .5; });
   if (scene.userData.sparkle) scene.userData.sparkle.material.opacity = .4 + .6 * Math.abs(Math.sin(t * 9));
   if (scene.userData.beam) scene.userData.beam.rotation.y = t * .5;
@@ -932,5 +938,35 @@ function frame(now) {
 placeTrain();
 requestAnimationFrame(frame);
 $('loading').style.display = 'none'; $('go').style.display = '';
-$('go').onclick = () => { $('start').style.display = 'none'; started = true; audioInit(); toast('LA DÉFENSE', 'départ → Nanterre-Préfecture · hold ↑'); };
-window.__game = { train, STATIONS, at, TL, onPress, keys, setCam: m => { camMode = m; snapNext = true; }, freeCam: (p, l) => { freeCam = p ? [new THREE.Vector3(...p), new THREE.Vector3(...l)] : null; }, P, ZONES, DS };
+function begin() { $('start').style.display = 'none'; started = true; audioInit(); toast('LA DÉFENSE', 'départ → Nanterre-Préfecture · hold ↑'); }
+$('go').onclick = begin;
+try { $('gkey').value = localStorage.getItem('rerA.gkey') || ''; } catch (e) {}
+$('goReal').onclick = () => {
+  const key = $('gkey').value.trim();
+  if (!key) { $('gkey').focus(); $('keyHelp').open = true; return; }
+  try { localStorage.setItem('rerA.gkey', key); } catch (e) {}
+  startReal(key); begin();
+};
+
+// ============================================================ REAL 3D mode (Google Photorealistic 3D Tiles)
+let real = null, calib = 0, lastAttr = 0;
+const ROOT_HEIGHT = 80; // ellipsoid height (m) placed at y = 0 before calibration: ground near Houilles ≈ 35 m + geoid ≈ 45 m
+function startReal(key) {
+  real = setupRealCity(THREE, { scene, camera, renderer, lat: LAT0, lon: LON0, key, height: ROOT_HEIGHT, onStatus: (st, msg) => {
+    if (st === 'error') toast('GOOGLE 3D ERROR', /403|denied|key/i.test(msg) ? 'check the API key (Map Tiles API enabled?)' : msg.slice(0, 60));
+  } });
+  world.children.forEach(o => { if (o.userData.city) o.visible = false; });
+  $('attr').style.display = 'block';
+  toast('REAL 3D', 'Google Photorealistic 3D Tiles · N = day / night');
+}
+function realTick(t) {
+  real.update();
+  if (t - lastAttr > 1) { lastAttr = t; $('attr').textContent = 'Google' + (real.attributions() ? ' · ' + real.attributions() : '') + (real.loading() ? ' · loading…' : ''); }
+  // Height calibration: put the real ground around Houilles station at y = 0 (the rail level there).
+  if (calib < 2 && t > 2 + calib * 6) {
+    const st = STATIONS[2], hs = [];
+    for (let k = 0; k < 16; k++) { const a = at(st.sc + (k - 8) * 25), side = k % 2 ? 1 : -1, p = a.p.clone().addScaledVector(a.r, side * (14 + (k % 3) * 6)); const h = real.surfaceAt(p.x, p.z); if (h !== null) hs.push(h); }
+    if (hs.length >= 6) { hs.sort((a, b) => a - b); const g = hs[Math.floor(hs.length * 0.25)]; real.tiles.group.position.y -= g; calib++; }
+  }
+}
+window.__game = { get real() { return real; }, startReal, train, STATIONS, at, TL, onPress, keys, setCam: m => { camMode = m; snapNext = true; }, freeCam: (p, l) => { freeCam = p ? [new THREE.Vector3(...p), new THREE.Vector3(...l)] : null; }, P, ZONES, DS };

@@ -5,6 +5,7 @@
     "build": "node build.mjs"
   },
   "devDependencies": {
+    "3d-tiles-renderer": "^0.5.5",
     "esbuild": "^0.28.2",
     "three": "^0.187.0"
   }
