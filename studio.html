@@ -189,6 +189,16 @@
   #ask p { margin-bottom: 16px; font-size: 15px; line-height: 1.4; }
   #ask .btnrow { justify-content: center; }
   #ask .btn { min-width: 110px; }
+  .slots button { min-height: 52px; line-height: 1.2; }
+  .slots button small { display: block; font-size: 10px; color: #cfcfcf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .slots button.on { background: color-mix(in srgb, var(--pink) 30%, #1e1e1e); }
+  .slots button.empty { background: transparent; border: 1px dashed #444; color: #999; }
+  .slots button.empty small { color: #777; }
+  .slots button.sel { outline: 2px solid #fff; }
+  .selbar { background: #161616; border: 1px solid #2a2a2a; border-radius: 10px; padding: 8px; margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .selbar b { flex: 1 1 100%; font-size: 13px; }
+  .rname button.n { padding: 3px 6px; line-height: 1.15; }
+  .rname button.n small { display: block; font-size: 9px; color: #9a9a9a; }
   .rname .ed { width: 26px; height: 30px; border-radius: 6px; background: #262626; display: grid; place-items: center; flex: none; }
   .rname .ed svg { width: 14px; height: 14px; }
   #wave { width: 100%; height: 90px; display: block; background: #050505; border-radius: 10px; border: 1px solid #2a2a2a; margin-bottom: 8px; }
@@ -1027,7 +1037,7 @@ function renderBeat() {
     <button class="pill" data-act="rmkitbeat" data-id="${t.id}" style="color:#ff6b57">✕ Remove kit</button>
   </div><div class="rack" style="--c:${t.color}">`;
   t.sounds.forEach((s, r) => {
-    h += `<div class="rrow"><div class="rname"><span class="led${s.mute ? ' off' : ''}" data-act="smute" data-r="${r}"></span><button class="n" data-act="audition" data-r="${r}" title="Tap to hear">${esc(s.name)}</button><button class="ed" data-act="editsnd" data-r="${r}" aria-label="Edit sound"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><div class="steps">`;
+    h += `<div class="rrow"><div class="rname"><span class="led${s.mute ? ' off' : ''}" data-act="smute" data-r="${r}"></span><button class="n" data-act="audition" data-r="${r}" title="Tap to hear">${esc(s.name)}<small>${ROWNAME[s.type] || s.type}</small></button><button class="ed" data-act="editsnd" data-r="${r}" aria-label="Edit sound"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div><div class="steps">`;
     for (let i = 0; i < t.len; i++) { const v = t.pattern[r][i]; h += `<button class="step${v ? ' on' : ''}${Math.floor(i / 4) % 2 ? ' alt' : ''}" data-act="step" data-r="${r}" data-i="${i}">${v > 1 ? v : ''}</button>`; }
     h += `</div></div>`;
   });
@@ -1082,8 +1092,9 @@ function openKitLab() {
     <div class="chips">${QUICK.map(q => `<button data-act="quick" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <div id="labResults"></div>
     <div class="card"><h3>Upload your own kit</h3>
-      <div class="upl"><input type="text" id="uplName" placeholder="Kit name"><button class="btn" data-act="uploadkit">Choose sounds…</button></div>
-      <p class="hint">Pick up to 16 sounds — mp3, wav, m4a, aac, ogg, flac, aiff, any audio file. Names like <i>kick</i>, <i>808</i>, <i>snare</i>, <i>hat</i> are sorted automatically.</p></div>
+      <div class="upl"><input type="text" id="uplName" placeholder="Kit name"><button class="btn fire" data-act="uploadkit">Choose sounds…</button></div>
+      <div class="btnrow" style="margin-top:8px"><button class="btn" data-act="buildkit">Build it slot by slot (Kick, 808, Snare…)</button></div>
+      <p class="hint">Any audio file: mp3, wav, m4a, aac, ogg, flac, aiff. After picking, you choose what each sound is before the kit is saved.</p></div>
     <div class="card"><h3>Loaded kits (${kits.length}/${MAX_KITS})</h3><div class="klist">
       ${kits.map(k => `<div class="it" style="--c:${k.color}"><i class="dot"></i><span>${esc(k.name)}</span><button class="btn" data-act="gokit" data-id="${k.id}">Edit</button><button class="btn red" data-act="rmkit" data-id="${k.id}">Remove</button></div>`).join('') || '<p class="hint">No kits yet.</p>'}
     </div></div>`);
@@ -1115,21 +1126,73 @@ function labDemo(k) {
   for (let s = 0; s < 32; s++) { const i = s % 16; fake.pattern.forEach((row, r) => { const v = row[i]; for (let h = 0; h < v; h++) playHit(eng, fake, r, t0 + s * sd + h * sd / v + (s % 2 ? k.swing * sd * .66 : 0), h ? .75 : 1); }); }
   setTimeout(() => tn.out.disconnect(), 32 * sd * 1000 + 3000);
 }
-async function uploadKit() {
-  const files = (await pickFiles({ multiple: true })).slice(0, 16);
-  if (!files.length) return;
-  if (kitTracks().length >= MAX_KITS) { toast(`Max ${MAX_KITS} kits — remove one first`); return; }
-  toast('Loading sounds…');
-  const sounds = [], bad = [];
+// ---------- upload review: YOU choose what every sound is ----------
+const UP = { sounds: [], name: '', target: null, style: '', sel: -1 };
+async function readFiles(files, forceType) {
+  const out = [], bad = [];
   for (const f of files) {
-    try { const buf = await decodeFile(f), id = uid(); await DB.put(id, buf); sounds.push({ type: guessType(f.name), name: f.name.replace(/\.[^.]+$/, '').slice(0, 14), buffer: buf, bufId: id, vol: .8, pan: 0, pitch: 0, mute: false }); }
+    try { out.push({ type: forceType || guessType(f.name), name: f.name.replace(/\.[^.]+$/, '').slice(0, 20), buffer: await decodeFile(f), vol: .8, pan: 0, pitch: 0, mute: false }); }
     catch (e) { bad.push(f.name); }
   }
-  if (!sounds.length) { badFiles(bad); return; }
+  badFiles(bad); return out;
+}
+// open the review sheet (target = existing kit id to add into, or null for a new kit)
+async function uploadKit(target = null, pickNow = true) {
+  if (!target && kitTracks().length >= MAX_KITS) { toast(`Max ${MAX_KITS} kits — remove one first`); return; }
+  UP.sounds = []; UP.target = target; UP.style = ''; UP.sel = -1;
+  UP.name = target ? trackById(target).name : (($('#uplName')?.value || '').trim() || `My Kit ${kitTracks().length + 1}`);
+  if (pickNow) {
+    const files = (await pickFiles({ multiple: true })).slice(0, 16);
+    if (!files.length) return;
+    toast('Loading sounds…');
+    UP.sounds = await readFiles(files);
+  }
+  renderUpload();
+}
+function renderUpload() {
+  // same look as a generated kit card: 8 slots + Load + Demo
+  const tiles = [];
+  ROWS.forEach(type => {
+    const mine = UP.sounds.map((x, i) => [x, i]).filter(([x]) => x.type === type);
+    if (!mine.length) tiles.push(`<button class="empty" data-act="upslot" data-t="${type}">${ROWNAME[type]}<small>+ Upload</small></button>`);
+    mine.forEach(([x, i]) => tiles.push(`<button class="on${UP.sel === i ? ' sel' : ''}" data-act="uptile" data-i="${i}">${ROWNAME[type]}<small>${esc(x.name)}</small></button>`));
+  });
+  const sx = UP.sounds[UP.sel];
+  openSheet(`<div class="sheethead"><div class="labhead" style="flex:1;margin:0"><img src="assets/vdevil-logo.jpg" alt=""><div><div class="brand">${UP.target ? 'ADD SOUNDS' : 'YOUR KIT'}</div><div class="hint" style="margin:0">Your own sounds, in the slots you choose</div></div></div><button class="x" data-act="close">${ICON.x}</button></div>
+    <div class="kcard">
+      <div class="top">${UP.target ? `<b>${esc(UP.name)}</b>` : `<input type="text" id="upName" value="${esc(UP.name)}" placeholder="Kit name" aria-label="Kit name" style="flex:1;min-width:0;background:#000;border:1px solid #333;border-radius:8px;padding:8px;font-size:16px;font-weight:700">`}
+        <span class="tag">Your kit · ${UP.sounds.length} sounds</span></div>
+      <div class="mini slots">${tiles.join('')}</div>
+      ${sx ? `<div class="selbar"><b>▶ ${esc(sx.name)}</b>
+        <select class="btn" id="upType" aria-label="Slot" style="padding:8px">${ROWS.map(x => `<option value="${x}"${x === sx.type ? ' selected' : ''}>Move to ${ROWNAME[x]}</option>`).join('')}</select>
+        <button class="btn" data-act="upreplace">Replace</button><button class="btn red" data-act="uprm" data-i="${UP.sel}">Remove</button></div>` : ''}
+      <div class="btnrow"><button class="btn fire" data-act="upsave" ${UP.sounds.length ? '' : 'disabled'}>Load into kits ▸</button>
+        <button class="btn" data-act="updemo" ${UP.sounds.length ? '' : 'disabled'}>▶ Demo beat</button></div>
+    </div>
+    <div class="btnrow" style="margin:6px 0 10px"><button class="btn" data-act="upmore">+ Add more files</button></div>
+    ${UP.target ? '' : `<div class="field"><label>Start the beat</label><select id="upBeat" class="btn" style="flex:1">
+      <option value="">Empty — I'll make it myself</option>${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${k === UP.style ? ' selected' : ''}>Auto Beat: ${v.label}</option>`).join('')}</select></div>`}
+    <p class="hint">Tap a dashed slot to upload your own Kick, 808, Snare… Tap a filled slot to hear it, move it to another slot, replace or remove it.</p>`);
+  $('#upName')?.addEventListener('input', e => UP.name = e.target.value);
+  $('#upBeat')?.addEventListener('change', e => UP.style = e.target.value);
+  $('#upType')?.addEventListener('change', e => { UP.sounds[UP.sel].type = e.target.value; renderUpload(); });
+}
+async function saveUpload() {
+  if (!UP.sounds.length) return;
+  const sounds = [];
+  for (const x of UP.sounds) { const id = uid(); await DB.put(id, x.buffer); sounds.push({ type: x.type, name: x.name.trim() || ROWNAME[x.type], buffer: x.buffer, bufId: id, vol: .8, pan: 0, pitch: 0, mute: false }); }
   sounds.sort((a, b) => ROWS.indexOf(a.type) - ROWS.indexOf(b.type));
-  const name = ($('#uplName')?.value || '').trim() || `My Kit ${kitTracks().length + 1}`;
-  addKitTrack({ name, sounds, style: null });
-  closeSheet(); toast(`Uploaded “${name}” (${sounds.length} sounds)`); setTimeout(() => badFiles(bad), 2300);
+  if (UP.target) {
+    const t = trackById(UP.target);
+    sounds.forEach(x => { t.sounds.push(x); t.pattern.push(new Array(t.len).fill(0)); });
+    hist.undo = []; hist.redo = []; updUndo(); save(); renderAll(); closeSheet(); S.beatKit = t.id; setView('beat');
+    toast(`${sounds.length} sound${sounds.length > 1 ? 's' : ''} added — tap the steps to use them`); return;
+  }
+  const name = (UP.name || '').trim() || `My Kit ${kitTracks().length + 1}`;
+  const t = addKitTrack({ name, sounds, style: UP.style || null, seed: Date.now() });
+  if (!t) return;
+  closeSheet(); setView('beat');
+  toast(UP.style ? `“${name}” saved with a ${STYLES[UP.style].label} beat` : `“${name}” saved — tap the steps to make your beat`, 3000);
 }
 
 function openFx(id) {
@@ -1268,7 +1331,7 @@ const ACT = {
   mute: (e, d) => { const t = trackById(d.id); t.mute = !t.mute; syncMix(); save(); renderArrange(); if (!$('#sheetWrap').classList.contains('hidden') && $('.mixer')) openMixer(); },
   solo: (e, d) => { const t = trackById(d.id); t.solo = !t.solo; syncMix(); save(); renderArrange(); if (!$('#sheetWrap').classList.contains('hidden') && $('.mixer')) openMixer(); },
   addvoice: () => { closeSheet(); addVoiceTrack(); setView('tracks'); },
-  uploadkitdirect: () => uploadKit(),
+  uploadkitdirect: () => uploadKit(null, true),
   beatkit: (e, d) => { S.beatKit = d.id; S.sel = d.id; renderBeat(); },
   step: (e, d) => {
     const t = trackById(S.beatKit), r = +d.r, i = +d.i; pushHist();
@@ -1295,18 +1358,21 @@ const ACT = {
     const t = addKitTrack({ name: k.name, style: k.style, bpm: k.bpm, swing: k.swing, seed: k.seed, sounds: k.sounds.map(s => ({ ...s })) });
     if (t) { toast(`“${k.name}” loaded into kit slot ${kitTracks().length} ✔`); openKitLab(); }
   },
-  uploadkit: uploadKit,
+  uploadkit: () => uploadKit(null, true),
+  buildkit: () => uploadKit(null, false),
+  uptile: (e, d) => { UP.sel = +d.i; preview(UP.sounds[UP.sel]?.buffer); renderUpload(); },
+  upreplace: async () => { const files = await pickFiles({}); if (!files.length) return; const [x] = await readFiles(files, UP.sounds[UP.sel].type); if (x) { UP.sounds[UP.sel] = x; renderUpload(); } },
+  updemo: () => labDemo({ sounds: UP.sounds, style: UP.style || 'trap', bpm: STYLES[UP.style || 'trap'].bpm, swing: 0, seed: 7 }),
+  uprm: (e, d) => { UP.sounds.splice(+d.i, 1); UP.sel = -1; renderUpload(); },
+  upslot: async (e, d) => { const files = await pickFiles({ multiple: false }); if (!files.length) return; UP.sounds.push(...await readFiles(files, d.t)); renderUpload(); },
+  upmore: async () => { const files = await pickFiles({ multiple: true }); if (!files.length) return; UP.sounds.push(...await readFiles(files.slice(0, 16))); renderUpload(); },
+  upsave: saveUpload,
   gokit: (e, d) => { closeSheet(); S.beatKit = d.id; setView('beat'); },
   rmkit: async (e, d) => { const t = trackById(d.id); if (await ask(`Remove kit “${t.name}”?`, 'Remove')) { removeTrack(d.id); openKitLab(); toast('Kit removed'); } },
   rmkitbeat: async (e, d) => { const t = trackById(d.id); if (await ask(`Remove kit “${t.name}”?`, 'Remove')) { removeTrack(d.id); renderBeat(); toast('Kit removed'); } },
   rmtrack: async (e, d) => { const t = trackById(d.id); if (await ask(`Delete “${t.name}”?`)) { closeSheet(); removeTrack(d.id); toast('Deleted'); } },
   rename: (e, d) => { const t = trackById(d.id), v = $('#renameKit').value.trim(); if (v) { t.name = v.slice(0, 30); save(); renderAll(); toast('Renamed'); } },
-  addsound: async (e, d) => {
-    const t = trackById(d.id), files = await pickFiles({ multiple: true });
-    const bad = [];
-    for (const f of files) { try { const buf = await decodeFile(f), id = uid(); await DB.put(id, buf); t.sounds.push({ type: guessType(f.name), name: f.name.replace(/\.[^.]+$/, '').slice(0, 14), buffer: buf, bufId: id, vol: .8, pan: 0, pitch: 0, mute: false }); t.pattern.push(new Array(t.len).fill(0)); } catch (err) { bad.push(f.name); } }
-    save(); renderAll(); bad.length ? badFiles(bad) : toast('Sounds added');
-  },
+  addsound: (e, d) => uploadKit(d.id, true),
   replace: async (e, d) => {
     const t = trackById(S.beatKit), s = t.sounds[+d.r], [f] = await pickFiles({});
     if (!f) return;
