@@ -843,13 +843,23 @@ function preview(buffer, pitch = 0, vol = 0.8) {
 }
 
 // ---------- file helpers ----------
-function pickFiles({ accept = 'audio/*', multiple = false }) {
+// no accept filter: every file can be picked (mp3, wav, m4a, aac, ogg, flac, aiff, mp4/mov video…)
+function pickFiles({ multiple = false } = {}) {
   return new Promise(res => {
-    const inp = $('#fileIn'); inp.value = ''; inp.accept = accept; inp.multiple = multiple;
+    const inp = $('#fileIn'); inp.value = ''; inp.removeAttribute('accept'); inp.multiple = multiple;
     inp.onchange = () => res([...inp.files]); inp.click();
   });
 }
-async function decodeFile(f) { ensureAudio(); return ctx.decodeAudioData(await f.arrayBuffer()); }
+async function decodeFile(f) {
+  ensureAudio();
+  const bytes = await f.arrayBuffer();
+  if (!bytes.byteLength) throw new Error('empty file');
+  try { return await ctx.decodeAudioData(bytes.slice(0)); }
+  catch (e) { // older Safari only supports the callback form
+    return await new Promise((ok, no) => { const r = ctx.decodeAudioData(bytes.slice(0), ok, no); if (r && r.catch) r.catch(no); });
+  }
+}
+function badFiles(names) { if (names.length) toast(`Couldn't read: ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`, 3500); }
 function guessType(name) {
   const n = name.toLowerCase();
   if (/808|bass|sub/.test(n)) return '808';
@@ -1012,7 +1022,7 @@ function openKitLab() {
     <div id="labResults"></div>
     <div class="card"><h3>Upload your own kit</h3>
       <div class="upl"><input type="text" id="uplName" placeholder="Kit name"><button class="btn" data-act="uploadkit">Choose sounds…</button></div>
-      <p class="hint">Pick up to 12 one-shots (wav/mp3). Names like <i>kick</i>, <i>808</i>, <i>snare</i>, <i>hat</i> are sorted automatically.</p></div>
+      <p class="hint">Pick up to 16 sounds — mp3, wav, m4a, aac, ogg, flac, aiff, any audio file. Names like <i>kick</i>, <i>808</i>, <i>snare</i>, <i>hat</i> are sorted automatically.</p></div>
     <div class="card"><h3>Loaded kits (${kits.length}/${MAX_KITS})</h3><div class="klist">
       ${kits.map(k => `<div class="it" style="--c:${k.color}"><i class="dot"></i><span>${esc(k.name)}</span><button class="btn" data-act="gokit" data-id="${k.id}">Edit</button><button class="btn red" data-act="rmkit" data-id="${k.id}">Remove</button></div>`).join('') || '<p class="hint">No kits yet.</p>'}
     </div></div>`);
@@ -1045,20 +1055,20 @@ function labDemo(k) {
   setTimeout(() => tn.out.disconnect(), 32 * sd * 1000 + 3000);
 }
 async function uploadKit() {
-  const files = (await pickFiles({ multiple: true })).slice(0, 12);
+  const files = (await pickFiles({ multiple: true })).slice(0, 16);
   if (!files.length) return;
   if (kitTracks().length >= MAX_KITS) { toast(`Max ${MAX_KITS} kits — remove one first`); return; }
   toast('Loading sounds…');
-  const sounds = [];
+  const sounds = [], bad = [];
   for (const f of files) {
     try { const buf = await decodeFile(f), id = uid(); await DB.put(id, buf); sounds.push({ type: guessType(f.name), name: f.name.replace(/\.[^.]+$/, '').slice(0, 14), buffer: buf, bufId: id, vol: .8, pan: 0, pitch: 0, mute: false }); }
-    catch (e) { console.warn('skip', f.name); }
+    catch (e) { bad.push(f.name); }
   }
-  if (!sounds.length) { toast('No playable audio found'); return; }
+  if (!sounds.length) { badFiles(bad); return; }
   sounds.sort((a, b) => ROWS.indexOf(a.type) - ROWS.indexOf(b.type));
   const name = ($('#uplName')?.value || '').trim() || `My Kit ${kitTracks().length + 1}`;
   addKitTrack({ name, sounds, style: null });
-  closeSheet(); toast(`Uploaded “${name}” (${sounds.length} sounds)`);
+  closeSheet(); toast(`Uploaded “${name}” (${sounds.length} sounds)`); setTimeout(() => badFiles(bad), 2300);
 }
 
 function openFx(id) {
@@ -1180,8 +1190,9 @@ const ACT = {
   rename: (e, d) => { const t = trackById(d.id), v = $('#renameKit').value.trim(); if (v) { t.name = v.slice(0, 30); save(); renderAll(); toast('Renamed'); } },
   addsound: async (e, d) => {
     const t = trackById(d.id), files = await pickFiles({ multiple: true });
-    for (const f of files) { try { const buf = await decodeFile(f), id = uid(); await DB.put(id, buf); t.sounds.push({ type: guessType(f.name), name: f.name.replace(/\.[^.]+$/, '').slice(0, 14), buffer: buf, bufId: id, vol: .8, pan: 0, pitch: 0, mute: false }); t.pattern.push(new Array(t.len).fill(0)); } catch (err) { } }
-    save(); renderAll(); toast('Sounds added');
+    const bad = [];
+    for (const f of files) { try { const buf = await decodeFile(f), id = uid(); await DB.put(id, buf); t.sounds.push({ type: guessType(f.name), name: f.name.replace(/\.[^.]+$/, '').slice(0, 14), buffer: buf, bufId: id, vol: .8, pan: 0, pitch: 0, mute: false }); t.pattern.push(new Array(t.len).fill(0)); } catch (err) { bad.push(f.name); } }
+    save(); renderAll(); bad.length ? badFiles(bad) : toast('Sounds added');
   },
   replace: async (e, d) => {
     const t = trackById(S.beatKit), s = t.sounds[+d.r], [f] = await pickFiles({});
@@ -1192,7 +1203,7 @@ const ACT = {
   rmsound: (e, d) => { const t = trackById(S.beatKit), r = +d.r; if (t.sounds.length <= 1) return; pushHist(); const [s] = t.sounds.splice(r, 1); t.pattern.splice(r, 1); s.bufId && DB.del(s.bufId); save(); closeSheet(); renderAll(); },
   recinto: (e, d) => { closeSheet(); S.sel = d.id; const t = trackById(d.id); if (t.buffer && !confirm('Replace the current take?')) return; if (t.buffer) { t.buffer = null; } startRecording(); },
   uploadvoice: async (e, d) => {
-    const t = trackById(d.id), [f] = await pickFiles({ accept: 'audio/*,video/*' }); if (!f) return;
+    const t = trackById(d.id), [f] = await pickFiles(); if (!f) return;
     try { toast('Loading audio…'); await setVoiceBuffer(t, await decodeFile(f), 0); openFx(d.id); toast('Audio loaded ✔'); } catch (err) { toast('Could not read that file'); }
   },
   clean: async (e, d) => {
