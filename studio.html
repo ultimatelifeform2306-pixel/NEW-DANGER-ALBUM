@@ -184,6 +184,15 @@
   .strip input[type=range].p { width: 60px; accent-color: #999; }
   .strip .ms { flex-direction: row; }
 
+  #ask { position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #ask .box { background: #151515; border: 1.5px solid var(--rec); border-radius: 16px; padding: 20px; max-width: 320px; width: 100%; text-align: center; }
+  #ask p { margin-bottom: 16px; font-size: 15px; line-height: 1.4; }
+  #ask .btnrow { justify-content: center; }
+  #ask .btn { min-width: 110px; }
+  #arrange.compact { --headW: 52px; }
+  #arrange.compact .tinfo, #arrange.compact .ms, #arrange.compact .corner .chip { display: none; }
+  #arrange.compact .thead { padding: 0 9px; }
+  #arrange.compact .corner { padding-left: 4px; font-size: 10px; }
   #toast { position: fixed; left: 50%; bottom: 170px; transform: translateX(-50%); background: #1c1c1c; border: 1px solid #333;
     padding: 10px 16px; border-radius: 20px; z-index: 200; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
   #toast.show { opacity: 1; }
@@ -859,6 +868,14 @@ async function decodeFile(f) {
     return await new Promise((ok, no) => { const r = ctx.decodeAudioData(bytes.slice(0), ok, no); if (r && r.catch) r.catch(no); });
   }
 }
+function ask(msg, yes = 'Delete') {
+  return new Promise(res => {
+    const w = document.createElement('div'); w.id = 'ask';
+    w.innerHTML = `<div class="box"><p>${esc(msg)}</p><div class="btnrow"><button class="btn" data-a="0">Cancel</button><button class="btn red" data-a="1">${esc(yes)}</button></div></div>`;
+    w.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b && e.target !== w) return; e.stopPropagation(); w.remove(); res(!!b && b.dataset.a === '1'); });
+    document.body.appendChild(w);
+  });
+}
 function badFiles(names) { if (names.length) toast(`Couldn't read: ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`, 3500); }
 function guessType(name) {
   const n = name.toLowerCase();
@@ -943,8 +960,7 @@ function drawPlayhead() {
   const c = $('#clock'); if (c) c.textContent = fmtTime(S.pos * stepDur());
   if (S.playing && S.view === 'tracks') {
     const ar = $('#arrange'), x = S.pos * pxStep();
-    if (x > ar.scrollLeft + ar.clientWidth - head - 40) ar.scrollLeft = x - 40;
-    if (x < ar.scrollLeft) ar.scrollLeft = Math.max(0, x - 20);
+    ar.scrollLeft = Math.max(0, x - (ar.clientWidth - head) * 0.35);
   }
 }
 
@@ -964,6 +980,7 @@ function renderBeat() {
     <button class="pill" data-act="len">${t.len} steps</button>
     <button class="pill" data-act="clear">Clear</button>
     <button class="pill" data-act="fx" data-id="${t.id}">Kit settings</button>
+    <button class="pill" data-act="rmkitbeat" data-id="${t.id}" style="color:#ff6b57">✕ Remove kit</button>
   </div><div class="rack" style="--c:${t.color}">`;
   t.sounds.forEach((s, r) => {
     h += `<div class="rrow"><div class="rname"><span class="led${s.mute ? ' off' : ''}" data-act="smute" data-r="${r}"></span><button class="n" data-act="audition" data-r="${r}" title="Tap to hear · hold for settings">${esc(s.name)}</button></div><div class="steps">`;
@@ -1143,7 +1160,7 @@ let tapTimes = [];
 const ACT = {
   back: () => { location.href = 'intro.html'; },
   play: () => S.playing ? (S.recording ? stopRecording() : stop()) : play(),
-  rewind: () => { const was = S.playing; stop(); S.pos = 0; drawPlayhead(); if (was) play(0); },
+  rewind: () => { const was = S.playing; stop(); S.pos = 0; $('#arrange').scrollLeft = 0; drawPlayhead(); if (was) play(0); },
   rec: () => S.recording ? stopRecording() : startRecording(),
   undo, redo,
   metro: () => { S.metro = !S.metro; save(); renderHeader(); if (S.view === 'settings') renderSettings(); toast(`Metronome ${S.metro ? 'on' : 'off'}`); },
@@ -1185,8 +1202,9 @@ const ACT = {
   },
   uploadkit: uploadKit,
   gokit: (e, d) => { closeSheet(); S.beatKit = d.id; setView('beat'); },
-  rmkit: (e, d) => { if (confirm('Remove this kit?')) { removeTrack(d.id); openKitLab(); } },
-  rmtrack: (e, d) => { if (confirm('Delete this track?')) { closeSheet(); removeTrack(d.id); } },
+  rmkit: async (e, d) => { const t = trackById(d.id); if (await ask(`Remove kit “${t.name}”?`, 'Remove')) { removeTrack(d.id); openKitLab(); toast('Kit removed'); } },
+  rmkitbeat: async (e, d) => { const t = trackById(d.id); if (await ask(`Remove kit “${t.name}”?`, 'Remove')) { removeTrack(d.id); renderBeat(); toast('Kit removed'); } },
+  rmtrack: async (e, d) => { const t = trackById(d.id); if (await ask(`Delete “${t.name}”?`)) { closeSheet(); removeTrack(d.id); toast('Deleted'); } },
   rename: (e, d) => { const t = trackById(d.id), v = $('#renameKit').value.trim(); if (v) { t.name = v.slice(0, 30); save(); renderAll(); toast('Renamed'); } },
   addsound: async (e, d) => {
     const t = trackById(d.id), files = await pickFiles({ multiple: true });
@@ -1201,7 +1219,7 @@ const ACT = {
     catch (err) { toast('Could not read that file'); }
   },
   rmsound: (e, d) => { const t = trackById(S.beatKit), r = +d.r; if (t.sounds.length <= 1) return; pushHist(); const [s] = t.sounds.splice(r, 1); t.pattern.splice(r, 1); s.bufId && DB.del(s.bufId); save(); closeSheet(); renderAll(); },
-  recinto: (e, d) => { closeSheet(); S.sel = d.id; const t = trackById(d.id); if (t.buffer && !confirm('Replace the current take?')) return; if (t.buffer) { t.buffer = null; } startRecording(); },
+  recinto: async (e, d) => { closeSheet(); S.sel = d.id; const t = trackById(d.id); if (t.buffer && !(await ask('Replace the current take?', 'Replace'))) return; if (t.buffer) { t.buffer = null; } startRecording(); },
   uploadvoice: async (e, d) => {
     const t = trackById(d.id), [f] = await pickFiles(); if (!f) return;
     try { toast('Loading audio…'); await setVoiceBuffer(t, await decodeFile(f), 0); openFx(d.id); toast('Audio loaded ✔'); } catch (err) { toast('Could not read that file'); }
@@ -1217,7 +1235,7 @@ const ACT = {
   unclean: (e, d) => { const t = trackById(d.id); if (t.bufId !== t.origId) DB.del(t.bufId); t.buffer = t.original; t.bufId = t.origId; t.cleaned = false; save(); renderArrange(); openFx(d.id); toast('Original restored'); },
   abclean: (e, d) => { const t = trackById(d.id); ensureAudio(); const s = ctx.createBufferSource(); s.buffer = t.buffer; s.connect(master); s.start(); setTimeout(() => { try { s.stop(); } catch (err) { } }, 6000); },
   tap: () => { const n = performance.now(); tapTimes = tapTimes.filter(x => n - x < 2500).concat(n); if (tapTimes.length > 1) { const avg = (tapTimes[tapTimes.length - 1] - tapTimes[0]) / (tapTimes.length - 1); S.bpm = clamp(Math.round(60000 / avg), 60, 200); save(); renderSettings(); renderHeader(); } },
-  reset: () => { if (!confirm('Start a new project? This clears all tracks.')) return; stop(); S.tracks.slice().forEach(t => removeTrack(t.id)); hist.undo = []; hist.redo = []; updUndo(); Object.assign(S, { bpm: 140, swing: 0, bars: 8 }); save(); renderAll(); },
+  reset: async () => { if (!(await ask('Start a new project? This clears all tracks.', 'Clear all'))) return; stop(); S.tracks.slice().forEach(t => removeTrack(t.id)); hist.undo = []; hist.redo = []; updUndo(); Object.assign(S, { bpm: 140, swing: 0, bars: 8 }); save(); renderAll(); },
 };
 
 document.addEventListener('click', e => {
@@ -1263,6 +1281,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); ACT.play(); }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
 });
+$('#arrange').addEventListener('scroll', e => e.target.classList.toggle('compact', e.target.scrollLeft > 8), { passive: true });
 window.addEventListener('resize', () => S.view === 'tracks' && renderArrange());
 
 // ---------- boot ----------
