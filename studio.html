@@ -11,7 +11,7 @@
     --bg: #000; --panel: #121212; --panel2: #1b1b1b; --line: #2a2a2a;
     --text: #fff; --muted: #8b8b8b; --rec: #e8402a; --pink: #e0218a;
     --fire: linear-gradient(180deg, #ffe14d 0%, #ff9a1a 45%, #e8202a 100%);
-    --headW: 166px; --bar: 96px;
+    --headW: 138px; --bar: 96px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
@@ -77,9 +77,9 @@
   .lane { flex: none; position: relative; border-radius: 8px; overflow: hidden; margin: 0 2px;
     background: color-mix(in srgb, var(--c) 55%, #000); border: 1px solid color-mix(in srgb, var(--c) 70%, #000); cursor: pointer; }
   .lane.muted { opacity: .35; }
-  .lane canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lane canvas { position: absolute; top: 0; height: 100%; }
   .lane .empty { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 12px; font-size: 12px; color: rgba(255,255,255,.7); }
-  #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; z-index: 3; pointer-events: none; }
+  #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; z-index: 3; pointer-events: none; transform: translateX(-1px); }
   #playhead::before { content: ""; position: absolute; top: 22px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
   .addrow { width: calc(var(--headW) + 30px); margin: 10px 0 120px 0; position: sticky; left: 0; padding-left: 8px; }
   .addbtn { width: 100%; height: 50px; border: 1.5px solid var(--rec); border-radius: 10px; display: grid; place-items: center; background: #0b0b0b; }
@@ -211,13 +211,10 @@
   .swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .swatches button { width: 34px; height: 34px; border-radius: 50%; background: var(--c); border: 2px solid transparent; }
   .swatches button.on { border-color: #fff; }
-  #arrange.compact { --headW: 52px; }
-  #arrange.compact .tinfo, #arrange.compact .ms, #arrange.compact .corner .chip { display: none; }
-  #arrange.compact .thead { padding: 0 9px; }
-  #arrange.compact .corner { padding-left: 4px; font-size: 10px; }
   #toast { position: fixed; left: 50%; bottom: 170px; transform: translateX(-50%); background: #1c1c1c; border: 1px solid #333;
     padding: 10px 16px; border-radius: 20px; z-index: 200; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
   #toast.show { opacity: 1; }
+  @media (max-width: 500px) { .thead .ms { display: none; } }
   @media (min-width: 700px) { :root { --headW: 200px; --bar: 130px; } .step { width: 28px; height: 34px; } .rname { width: 120px; } }
 </style>
 </head>
@@ -247,6 +244,7 @@
 
   <main>
     <div class="view" id="arrange"></div>
+    <div id="playhead"></div>
     <div class="view hidden" id="beat"></div>
     <div class="view hidden" id="settings"></div>
     <button class="fab" data-act="kitlab" aria-label="Kit Lab"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M3 6h4M5 4v4"/></svg></button>
@@ -660,7 +658,7 @@ const KIT_COLORS = ['#e8743a', '#d9a21b', '#a64ce6', '#4d8fe6', '#e8513a'];
 const VOICE_COLOR = '#4fd18b';
 const MAX_KITS = 5;
 const S = {
-  bpm: 140, swing: 0, bars: 8, master: 0.9, metro: false, micClean: true, cleanAmt: 0.7,
+  bpm: 140, swing: 0, bars: 8, songMin: 5, master: 0.9, metro: false, micClean: true, cleanAmt: 0.7,
   tracks: [], sel: null, view: 'tracks', beatKit: null, rollMode: 0, playing: false, recording: false, pos: 0,
 };
 const kitTracks = () => S.tracks.filter(t => t.type === 'kit');
@@ -674,7 +672,7 @@ function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
     const data = {
-      v: 1, bpm: S.bpm, swing: S.swing, bars: S.bars, master: S.master, metro: S.metro, micClean: S.micClean, cleanAmt: S.cleanAmt,
+      v: 1, bpm: S.bpm, swing: S.swing, bars: S.bars, songMin: S.songMin, master: S.master, metro: S.metro, micClean: S.micClean, cleanAmt: S.cleanAmt,
       tracks: S.tracks.map(t => t.type === 'kit'
         ? { id: t.id, type: 'kit', name: t.name, color: t.color, vol: t.vol, pan: t.pan, mute: t.mute, solo: t.solo, style: t.style, len: t.len, pattern: t.pattern, lib: t.lib || [],
             sounds: t.sounds.map(s => ({ type: s.type, name: s.name, p: s.p || null, bufId: s.bufId || null, vol: s.vol, pan: s.pan, pitch: s.pitch, mute: s.mute, ed: s.ed || null })) }
@@ -686,7 +684,7 @@ function save() {
 async function load() {
   let data; try { data = JSON.parse(localStorage.getItem('vdevil-project') || 'null'); } catch (e) { }
   if (!data || !data.tracks) return false;
-  Object.assign(S, { bpm: data.bpm, swing: data.swing, bars: data.bars, master: data.master, metro: data.metro, micClean: data.micClean !== false, cleanAmt: data.cleanAmt ?? .7 });
+  Object.assign(S, { bpm: data.bpm, swing: data.swing, songMin: data.songMin || 5, master: data.master, metro: data.metro, micClean: data.micClean !== false, cleanAmt: data.cleanAmt ?? .7 });
   for (const t of data.tracks) {
     if (t.type === 'kit') {
       for (const s of t.sounds) { s.buffer = s.p ? await renderSound(s.type, s.p) : (s.bufId ? await DB.get(s.bufId) : null); if (s.ed) await processSound(s); }
@@ -740,7 +738,7 @@ function removeTrack(id) {
 function fitSongToVoice() {
   const longest = Math.max(0, ...voiceTracks().filter(t => t.buffer).map(t => t.buffer.duration + (t.offset || 0)));
   const need = Math.ceil(longest / (stepDur() * 16));
-  if (need > S.bars) S.bars = Math.min(64, need);
+  S.bars = Math.min(2000, Math.max(Math.ceil(S.songMin * 60 / (stepDur() * 16)), need));
 }
 
 // ---------- mixing / scheduling (shared by live + export) ----------
@@ -877,19 +875,47 @@ async function setVoiceBuffer(t, buf, offset = 0) {
 // ---------- export WAV ----------
 async function exportWav() {
   if (!S.tracks.length) { toast('Nothing to export yet'); return; }
-  toast('Rendering song…');
-  const steps = songSteps(), dur = steps * stepDur() + 2;
-  const oc = new OfflineAudioContext(2, Math.ceil(dur * SR), SR), m = oc.createGain(); m.gain.value = S.master;
-  const comp = oc.createDynamicsCompressor(); comp.threshold.value = -6; comp.ratio.value = 4; m.connect(comp); comp.connect(oc.destination);
-  const eng = { ctx: oc, dest: m, trackIn: {}, choke: {} };
-  syncMix(eng);
-  for (let s = 0; s < steps; s++) scheduleStep(eng, s, s * stepDur());
-  startVoices(eng, 0, 0);
-  const buf = await oc.startRendering();
+  toast('Rendering song…', 60000);
+  const sd = stepDur(), steps = songSteps(), total = Math.ceil((steps * sd + 2) * SR);
+  const L = new Float32Array(total), Rr = new Float32Array(total);
+  // each kit: render ONE loop of its beat, then copy it across the whole song (fast even for 5+ minutes)
+  for (const t of kitTracks()) {
+    if (!audible(t)) continue;
+    const loopSec = t.len * sd, oc = new OfflineAudioContext(2, Math.ceil((loopSec + 3) * SR), SR);
+    const eng = { ctx: oc, dest: oc.destination, trackIn: {}, choke: {} }, n = trackNodes(eng, t);
+    n.in.gain.value = t.vol; n.pan.pan.value = t.pan;
+    for (let st = 0; st < t.len; st++) {
+      const tt = st * sd + (st % 2 ? S.swing * sd * 0.66 : 0);
+      t.pattern.forEach((row, r) => { const v = row[st]; for (let h = 0; h < v; h++) playHit(eng, t, r, tt + h * sd / v, h ? 0.75 : 1); });
+    }
+    const loop = await oc.startRendering(), a0 = loop.getChannelData(0), a1 = loop.getChannelData(1);
+    for (let k = 0; k * t.len < steps; k++) {
+      const off = Math.round(k * loopSec * SR), end = Math.min(a0.length, total - off, Math.round((steps - k * t.len) * sd * SR) + 3 * SR);
+      for (let i = 0; i < end; i++) { L[off + i] += a0[i]; Rr[off + i] += a1[i]; }
+    }
+    await sleep(0);
+  }
+  // vocals / audio tracks
+  for (const t of voiceTracks()) {
+    if (!t.buffer || !audible(t)) continue;
+    const ang = (t.pan + 1) * Math.PI / 4, gl = Math.cos(ang) * t.vol * 1.414, gr = Math.sin(ang) * t.vol * 1.414;
+    const c0 = t.buffer.getChannelData(0), c1 = t.buffer.numberOfChannels > 1 ? t.buffer.getChannelData(1) : c0;
+    const ratio = t.buffer.sampleRate / SR, off = Math.round((t.offset || 0) * SR);
+    for (let i = Math.max(0, -off); i + off < total; i++) {
+      const j = Math.floor(i * ratio); if (j >= c0.length) break;
+      L[i + off] += c0[j] * gl; Rr[i + off] += c1[j] * gr;
+    }
+  }
+  // master volume + soft limiter so it never clips
+  let peak = 0;
+  for (let i = 0; i < total; i++) { L[i] *= S.master; Rr[i] *= S.master; peak = Math.max(peak, Math.abs(L[i]), Math.abs(Rr[i])); }
+  if (peak > 0.98) { const g = 0.98 / peak; for (let i = 0; i < total; i++) { L[i] *= g; Rr[i] *= g; } }
+  const buf = new AudioBuffer({ length: total, numberOfChannels: 2, sampleRate: SR });
+  buf.copyToChannel(L, 0); buf.copyToChannel(Rr, 1);
   const blob = encodeWav(buf), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `V-DEVIL-${S.bpm}bpm.wav`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast('Exported WAV ✔');
+  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  toast(`Exported ${fmtTime(steps * sd)} WAV ✔`);
 }
 function encodeWav(buf) {
   const ch = buf.numberOfChannels, len = buf.length, out = new DataView(new ArrayBuffer(44 + len * ch * 2));
@@ -908,7 +934,7 @@ function stopPreviews() { PV.srcs.forEach(x => { try { x.stop(); } catch (e) { }
 function preview(buffer, pitch = 0, vol = 0.8) {
   if (!buffer) return; ensureAudio(); stopPreviews(); // never stack sounds
   const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buffer; s.playbackRate.value = Math.pow(2, pitch / 12); g.gain.value = vol;
-  s.connect(g); g.connect(master); s.start(); s.stop(ctx.currentTime + 6); // long files only preview 6s
+  s.connect(g); g.connect(master); s.start(); s.stop(ctx.currentTime + 300); // previews up to 5 minutes
   PV.srcs.push(s); s.onended = () => PV.srcs = PV.srcs.filter(x => x !== s);
 }
 
@@ -1002,11 +1028,17 @@ function renderHeader() {
   $('#metroBtn').style.background = S.metro ? '#5a1a3a' : '';
 }
 
+const CH = 1024; // canvas chunk width (keeps 5-minute songs inside canvas limits)
+function arrGeom() {
+  const ar = $('#arrange'), head = parseFloat(getComputedStyle(ar).getPropertyValue('--headW')) || 138;
+  const vw = ar.clientWidth || window.innerWidth, lead = Math.round((vw - head) * 0.35);
+  return { head, lead, tail: Math.max(40, vw - head - lead) };
+}
 function renderArrange() {
-  const W = songSteps() * pxStep();
-  let h = `<div class="arr-inner" style="width:calc(var(--headW) + ${W + 8}px)">
+  const W = songSteps() * pxStep(), G = arrGeom();
+  let h = `<div class="arr-inner" style="width:${G.head + G.lead + W + G.tail}px">
     <div class="ruler-row"><div class="corner"><span id="clock">${fmtTime(S.pos * stepDur())}</span><span class="chip">${S.bpm}</span></div>
-    <div class="ruler" id="ruler" style="width:${W}px">`;
+    <div class="ruler" id="ruler" style="width:${W}px;margin-left:${G.lead}px">`;
   for (let b = 0; b < S.bars; b++) h += `<div class="bar" style="left:${b * 16 * pxStep()}px">${b + 1}</div>`;
   h += `</div></div>`;
   for (const t of S.tracks) {
@@ -1017,30 +1049,31 @@ function renderArrange() {
         <div class="tinfo"><div class="tname">${esc(t.name)}</div><button class="fx" data-act="fx" data-id="${t.id}">+ Fx</button></div>
         <div class="ms"><button class="m${t.mute ? ' on' : ''}" data-act="mute" data-id="${t.id}">M</button><button class="s${t.solo ? ' on' : ''}" data-act="solo" data-id="${t.id}">S</button></div>
       </div>
-      <div class="lane${audible(t) ? '' : ' muted'}" data-act="lane" data-id="${t.id}" style="width:${W}px"><canvas data-id="${t.id}"></canvas>
+      <div class="lane${audible(t) ? '' : ' muted'}" data-act="lane" data-id="${t.id}" style="width:${W}px;margin-left:${G.lead}px">${Array.from({ length: Math.ceil(W / CH) }, (_, k) => `<canvas data-id="${t.id}" data-x0="${k * CH}" style="left:${k * CH}px;width:${Math.min(CH, W - k * CH)}px"></canvas>`).join('')}
       ${t.type === 'voice' && !t.buffer ? '<div class="empty">Tap ● to record · or +Fx → upload</div>' : ''}</div>
     </div>`;
   }
   if (!S.tracks.length) h += `<div class="hint" style="padding:20px 14px;max-width:330px">No tracks yet. Tap <b>♪+</b> to cook a rap kit in the Kit Lab, or <b>+</b> to add a voice track.</div>`;
-  h += `<div class="addrow"><button class="addbtn" data-act="add">${ICON.plus}</button></div>
-    <div id="playhead" style="left:0"></div></div>`;
-  $('#arrange').innerHTML = h;
-  requestAnimationFrame(() => { $('#arrange').querySelectorAll('canvas').forEach(drawLane); drawPlayhead(); });
+  h += `<div class="addrow"><button class="addbtn" data-act="add">${ICON.plus}</button></div></div>`;
+  const ar = $('#arrange'); ar.innerHTML = h;
+  $('#playhead').style.left = (G.head + G.lead) + 'px';
+  setScroll(S.pos * pxStep()); // re-rendering never jumps back to the start
+  requestAnimationFrame(() => { ar.querySelectorAll('canvas').forEach(drawLane); drawPlayhead(); });
 }
 function drawLane(cv) {
   const t = trackById(cv.dataset.id); if (!t) return;
-  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight, x0c = +cv.dataset.x0 || 0;
   cv.width = w * dpr; cv.height = h * dpr;
-  const g = cv.getContext('2d'); g.scale(dpr, dpr);
-  const ps = pxStep(), light = 'rgba(255,255,255,.85)';
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.translate(-x0c, 0);
+  const ps = pxStep(), light = 'rgba(255,255,255,.85)', xEnd = x0c + w;
   // bar lines
-  g.fillStyle = 'rgba(0,0,0,.25)'; for (let b = 1; b < S.bars; b++) g.fillRect(b * 16 * ps, 0, 1, h);
+  g.fillStyle = 'rgba(0,0,0,.25)'; for (let b = Math.max(1, Math.floor(x0c / (16 * ps))); b * 16 * ps <= xEnd && b < S.bars; b++) g.fillRect(b * 16 * ps, 0, 1, h);
   if (t.type === 'voice') {
     if (!t.buffer) return;
     const d = t.buffer.getChannelData(0), sps = t.buffer.sampleRate * stepDur() / ps, x0 = (t.offset || 0) / stepDur() * ps;
     g.fillStyle = t.cleaned ? '#c9ffe0' : '#9ff0c0';
-    const cols = Math.min(w - x0, d.length / sps);
-    for (let x = 0; x < cols; x++) {
+    const cols = d.length / sps;
+    for (let x = Math.max(0, Math.floor(x0c - x0)); x < cols && x0 + x < xEnd; x++) {
       let mx = 0; const a = Math.floor(x * sps), b = Math.min(d.length, Math.floor((x + 1) * sps));
       for (let i = a; i < b; i += 8) mx = Math.max(mx, Math.abs(d[i]));
       const y = mx * h * 0.45; g.fillRect(x0 + x, h / 2 - y, 1, y * 2 || 1);
@@ -1048,22 +1081,33 @@ function drawLane(cv) {
   } else {
     const rows = t.pattern.length, rh = (h - 10) / rows;
     g.fillStyle = light;
-    for (let s = 0; s < songSteps(); s++) {
+    for (let s = Math.floor(x0c / ps); s < songSteps() && s * ps < xEnd; s++) {
       const i = s % t.len;
       t.pattern.forEach((row, r) => { if (row[i] && !t.sounds[r]?.mute) g.fillRect(s * ps + 1, 5 + r * rh, Math.max(2, ps * 0.6), Math.max(1.5, rh * 0.45)); });
     }
   }
 }
+// the playhead never moves on screen: the song slides under it.
+// Swiping the timeline = moving through the song (with the phone's natural swipe momentum).
+const SC = { set: -1, touch: false, resume: false, t: null };
+function setScroll(x) { const ar = $('#arrange'); ar.scrollLeft = x; SC.set = ar.scrollLeft; }
 function drawPlayhead() {
-  const ph = $('#playhead'); if (!ph) return;
-  const head = $('.corner')?.offsetWidth || 156;
-  ph.style.left = (head + S.pos * pxStep()) + 'px';
   const c = $('#clock'); if (c) c.textContent = fmtTime(S.pos * stepDur());
-  if (S.playing && S.view === 'tracks') {
-    const ar = $('#arrange'), x = S.pos * pxStep();
-    ar.scrollLeft = Math.max(0, x - (ar.clientWidth - head) * 0.35);
-  }
+  if (S.playing && S.view === 'tracks' && !SC.touch) setScroll(S.pos * pxStep());
 }
+function onUserScroll() {
+  const ar = $('#arrange');
+  if (S.view !== 'tracks' || !ar.clientWidth) return; // hidden timeline: ignore (was resetting to 0:00)
+  if (!SC.touch && Math.abs(ar.scrollLeft - SC.set) < 4) return; // our own follow scroll
+  SC.set = ar.scrollLeft;
+  if (S.playing && !S.recording) { SC.resume = true; stop(); } // pause while you slide…
+  S.pos = clamp(ar.scrollLeft / pxStep(), 0, songSteps() - 0.01); drawPlayhead();
+  resumeSoon();
+}
+function resumeSoon() { clearTimeout(SC.t); SC.t = setTimeout(() => { if (!SC.touch && SC.resume) { SC.resume = false; play(S.pos); } }, 300); } // …and keep playing from where you let go
+$('#arrange').addEventListener('scroll', onUserScroll, { passive: true });
+$('#arrange').addEventListener('touchstart', () => SC.touch = true, { passive: true });
+['touchend', 'touchcancel'].forEach(ev => $('#arrange').addEventListener(ev, () => { SC.touch = false; resumeSoon(); }, { passive: true }));
 
 // ---------- beat view (channel rack) ----------
 function renderBeat() {
@@ -1105,7 +1149,7 @@ function updBeatCursor(step) {
 function field(label, key, min, max, stepv, fmt = v => v) {
   return `<div class="field"><label>${label}</label><input type="range" min="${min}" max="${max}" step="${stepv}" value="${S[key]}" data-set="${key}"><span class="val" data-val="${key}">${fmt(S[key])}</span></div>`;
 }
-const FMT = { bpm: v => v, swing: v => Math.round(v * 100) + '%', bars: v => v, master: v => Math.round(v * 100) + '%', cleanAmt: v => Math.round(v * 100) + '%' };
+const FMT = { bpm: v => v, swing: v => Math.round(v * 100) + '%', bars: v => v, songMin: v => v + ' min', master: v => Math.round(v * 100) + '%', cleanAmt: v => Math.round(v * 100) + '%' };
 function renderSettings() {
   $('#settings').innerHTML = `
   <div class="about"><img src="assets/vdevil-logo.jpg" alt=""><div><div class="brand">V-DEVIL<br>STUDIO</div><p class="hint">Rap kits, beats & vocals.<br>Made for the NEW DANGER album.</p></div></div>
@@ -1113,7 +1157,7 @@ function renderSettings() {
     ${field('BPM', 'bpm', 60, 200, 1, FMT.bpm)}
     <div class="btnrow"><button class="btn" data-act="tap">Tap tempo</button></div>
     ${field('Swing', 'swing', 0, 0.6, 0.01, FMT.swing)}
-    ${field('Song length (bars)', 'bars', 1, 64, 1, FMT.bars)}
+    ${field('Song length', 'songMin', 1, 10, 0.5, FMT.songMin)}
   </div>
   <div class="card"><h3>Audio</h3>
     ${field('Master volume', 'master', 0, 1, 0.01, FMT.master)}
@@ -1393,6 +1437,7 @@ function setView(v) {
   document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   ['arrange', 'beat', 'settings'].forEach(id => $('#' + id).classList.toggle('hidden', (id === 'arrange' ? 'tracks' : id) !== v));
   $('.fab').classList.toggle('hidden', v === 'settings');
+  $('#playhead').classList.toggle('hidden', v !== 'tracks');
   if (v === 'beat') renderBeat(); if (v === 'settings') renderSettings(); if (v === 'tracks') renderArrange();
 }
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
@@ -1401,7 +1446,7 @@ let tapTimes = [];
 const ACT = {
   back: () => { location.href = 'intro.html'; },
   play: () => { stopPreviews(); S.playing ? (S.recording ? stopRecording() : stop()) : play(); },
-  rewind: () => { const was = S.playing; stop(); S.pos = 0; $('#arrange').scrollLeft = 0; drawPlayhead(); if (was) play(0); },
+  rewind: () => { const was = S.playing; stop(); S.pos = 0; setScroll(0); drawPlayhead(); if (was) play(0); },
   rec: () => S.recording ? stopRecording() : startRecording(),
   undo, redo,
   metro: () => { S.metro = !S.metro; save(); renderHeader(); if (S.view === 'settings') renderSettings(); toast(`Metronome ${S.metro ? 'on' : 'off'}`); },
@@ -1545,7 +1590,7 @@ const ACT = {
   unclean: (e, d) => { const t = trackById(d.id); if (t.bufId !== t.origId) DB.del(t.bufId); t.buffer = t.original; t.bufId = t.origId; t.cleaned = false; save(); renderArrange(); openFx(d.id); toast('Original restored'); },
   abclean: (e, d) => { const t = trackById(d.id); ensureAudio(); const s = ctx.createBufferSource(); s.buffer = t.buffer; s.connect(master); s.start(); setTimeout(() => { try { s.stop(); } catch (err) { } }, 6000); },
   tap: () => { const n = performance.now(); tapTimes = tapTimes.filter(x => n - x < 2500).concat(n); if (tapTimes.length > 1) { const avg = (tapTimes[tapTimes.length - 1] - tapTimes[0]) / (tapTimes.length - 1); S.bpm = clamp(Math.round(60000 / avg), 60, 200); save(); renderSettings(); renderHeader(); } },
-  reset: async () => { if (!(await ask('Start a new project? This clears all tracks.', 'Clear all'))) return; stop(); S.tracks.slice().forEach(t => removeTrack(t.id)); hist.undo = []; hist.redo = []; updUndo(); Object.assign(S, { bpm: 140, swing: 0, bars: 8 }); save(); renderAll(); },
+  reset: async () => { if (!(await ask('Start a new project? This clears all tracks.', 'Clear all'))) return; stop(); S.tracks.slice().forEach(t => removeTrack(t.id)); hist.undo = []; hist.redo = []; updUndo(); Object.assign(S, { bpm: 140, swing: 0, songMin: 5 }); fitSongToVoice(); save(); renderAll(); },
 };
 
 document.addEventListener('click', e => {
@@ -1567,7 +1612,7 @@ document.addEventListener('input', e => {
   const el = e.target, v = +el.value;
   if (el.dataset.set) {
     const k = el.dataset.set; S[k] = v; const out = $(`[data-val="${k}"]`); if (out) out.textContent = FMT[k](v);
-    if (k === 'master') syncMix(); if (k === 'bars' || k === 'bpm') renderArrange(); renderHeader(); save();
+    if (k === 'master') syncMix(); if (k === 'songMin' || k === 'bpm') { fitSongToVoice(); renderArrange(); } renderHeader(); save();
   } else if (el.dataset.tset) {
     const t = trackById(S.sel); el.nextElementSibling.textContent = v;
     if (el.dataset.global) S.cleanAmt = v;
@@ -1590,14 +1635,13 @@ document.addEventListener('input', e => {
 document.addEventListener('click', e => {
   const r = e.target.closest('#ruler'); if (!r) return;
   const x = e.clientX - r.getBoundingClientRect().left, was = S.playing;
-  stop(); S.pos = clamp(Math.floor(x / pxStep()), 0, songSteps() - 1); drawPlayhead(); if (was) play(S.pos);
+  stop(); S.pos = clamp(Math.floor(x / pxStep()), 0, songSteps() - 1); setScroll(S.pos * pxStep()); drawPlayhead(); if (was) play(S.pos);
 });
 document.addEventListener('keydown', e => {
   if (e.target.matches('input')) return;
   if (e.code === 'Space') { e.preventDefault(); ACT.play(); }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
 });
-$('#arrange').addEventListener('scroll', e => e.target.classList.toggle('compact', e.target.scrollLeft > 8), { passive: true });
 window.addEventListener('resize', () => S.view === 'tracks' && renderArrange());
 
 // ---------- boot ----------
@@ -1621,7 +1665,7 @@ $('#splash').addEventListener('click', async () => {
   }
   S.sel = S.tracks[0]?.id || null;
   S.beatKit = kitTracks()[0]?.id || null;
-  updUndo(); renderAll();
+  fitSongToVoice(); updUndo(); renderAll();
 })();
 </script>
 </body>
