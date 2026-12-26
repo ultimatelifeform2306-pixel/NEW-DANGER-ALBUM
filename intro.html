@@ -18,25 +18,27 @@
   @supports (height: 100svh) { :root { --screen-h: 100svh; } }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden; }
   body { user-select: none; }
-  /* Show: picture 1 (1-7s), picture 2 (7-13s), album cover (13-19s), quote (19-30s), message (30-47s), video (47-66s), then it repeats */
+  /* Show: picture 1 (1-7s), picture 2 with sound (7-16s), album cover (16-22s), quote (22-33s), message (33-50s), video (50-69s), then it repeats */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: var(--pic-w); height: var(--pic-h); }
   .slide video { width: var(--vid-w); height: var(--vid-h); }
-  body.play .slide { animation: slide 65s linear infinite both; }
+  body.play .slide { animation: slide 68s linear infinite both; }
   body.play .slide-1 { animation-delay: 1s; }
-  body.play .slide-2 { animation-delay: 7s; }
-  body.play .slide-3 { animation-delay: 13s; }
-  body.play .slide-4 { animation-name: quote; animation-delay: 19s; --letter: 0.088s; }
-  body.play .slide-5 { animation-name: message; animation-delay: 30s; --letter: 0.063s; }
-  body.play .slide-6 { animation-name: video; animation-delay: 47s; }
+  body.play .slide-2 { animation-name: baaahhh; animation-delay: 7s; }
+  body.play .slide-3 { animation-delay: 16s; }
+  body.play .slide-4 { animation-name: quote; animation-delay: 22s; --letter: 0.088s; }
+  body.play .slide-5 { animation-name: message; animation-delay: 33s; --letter: 0.063s; }
+  body.play .slide-6 { animation-name: video; animation-delay: 50s; }
   /* 2s fade in, 1s hold, 3s fade out, then hidden while the rest shows */
-  @keyframes slide { 0% { opacity: 0; } 3.077%, 4.615% { opacity: 1; } 9.231%, 100% { opacity: 0; } }
+  @keyframes slide { 0% { opacity: 0; } 2.941%, 4.412% { opacity: 1; } 8.824%, 100% { opacity: 0; } }
+  /* 2s fade in, 4s hold while both sounds play, 3s fade out */
+  @keyframes baaahhh { 0% { opacity: 0; } 2.941%, 8.824% { opacity: 1; } 13.235%, 100% { opacity: 0; } }
 
   /* Writing: each letter is traced like a pen stroke, then fills with ink. Both texts fade out over 3s */
-  @keyframes quote { 0% { opacity: 0; } 0.154%, 12.308% { opacity: 1; } 16.923%, 100% { opacity: 0; } }
-  @keyframes message { 0% { opacity: 0; } 0.154%, 21.538% { opacity: 1; } 26.154%, 100% { opacity: 0; } }
+  @keyframes quote { 0% { opacity: 0; } 0.147%, 11.765% { opacity: 1; } 16.176%, 100% { opacity: 0; } }
+  @keyframes message { 0% { opacity: 0; } 0.147%, 20.588% { opacity: 1; } 25.000%, 100% { opacity: 0; } }
   /* 2s fade in, then 3s fade out as the 16.8s clip ends */
-  @keyframes video { 0% { opacity: 0; } 3.077%, 23.846% { opacity: 1; } 28.462%, 100% { opacity: 0; } }
+  @keyframes video { 0% { opacity: 0; } 2.941%, 22.794% { opacity: 1; } 27.206%, 100% { opacity: 0; } }
   .slide svg { width: var(--pic-w); height: var(--pic-h); }
   .slide path { fill: #fbbfdc; stroke: #fbbfdc; stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1 1; }
   .slide path { stroke-dashoffset: 1; stroke-opacity: 0; fill-opacity: 0; } /* not written yet */
@@ -74,30 +76,30 @@
   /* The frame changes to the size of the video, then changes back */
   body.play .line {
     animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards,
-      var(--fit) 65s 1s ease-in-out infinite both;
+      var(--fit) 68s 1s ease-in-out infinite both;
   }
   .line-top { --fit: fit-top; }
   .line-bottom { --fit: fit-bottom; }
   @keyframes fit-top {
-    0%, 70.154%, 100% { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
-    71.385%, 98.923% { top: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
+    0%, 71.471%, 100% { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
+    72.647%, 98.971% { top: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
   }
   @keyframes fit-bottom {
-    0%, 70.154%, 100% { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
-    71.385%, 98.923% { bottom: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
+    0%, 71.471%, 100% { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
+    72.647%, 98.971% { bottom: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
   }
   @keyframes draw { from { transform: scaleX(0); } }
   @keyframes run { from { transform: translateX(-66.667%); } to { transform: none; } }
   @media (prefers-reduced-motion: reduce) {
     .line, .line::before, .film-grain, .slide.writing path { animation: none; }
     .slide path { stroke-dashoffset: 0; stroke-opacity: 1; fill-opacity: 1; }
-    body.play .line { animation: var(--fit) 65s 1s ease-in-out infinite both; }
+    body.play .line { animation: var(--fit) 68s 1s ease-in-out infinite both; }
   }
 </style>
 </head>
 <body>
   <div class="slide slide-1"><img src="images/v-devil-present.jpg" width="1376" height="768" alt="V-devil present"></div>
-  <div class="slide slide-2"><img src="images/baaahhh.jpg" width="1376" height="768" alt="Baaahhh"></div>
+  <div class="slide slide-2"><img src="images/baaahhh.jpg" width="1376" height="768" alt="Baaahhh"><audio src="audio/baaahhh.m4a" preload="auto"></audio></div>
   <div class="slide slide-3"><img src="images/panel-sewi-cover.jpg" width="1179" height="868" alt="Panel Sewi in front of a pink and blue sky with a red cartoon rabbit"></div>
   <div class="slide slide-6"><video src="video/interview.mp4" width="720" height="730" playsinline preload="none" aria-label="Interview clip"></video></div>
   <!-- Letter shapes from the "Manufacturing Consent" font (SIL Open Font License) -->
@@ -275,7 +277,7 @@
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
     document.body.classList.add('play');
     video.preload = 'auto'; // the video loads after the pictures, so it never holds up the start
-    if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 66000);
+    if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 69000);
   });
 
   // Write the letters only while their scene is showing.
@@ -302,11 +304,32 @@
   video.parentElement.addEventListener('animationstart', playClip);
   video.parentElement.addEventListener('animationiteration', playClip);
 
+  // The two "Baaahhh" sounds start when their picture is fully visible, 2s into the scene.
+  const baaahhh = document.querySelector('audio');
+  let baaahhhStart = Infinity;
+  const playBaaahhh = () => {
+    const at = (performance.now() - baaahhhStart) / 1000;
+    if (at < -0.1 || at >= (baaahhh.duration || 0)) return;
+    baaahhh.currentTime = Math.max(0, at);
+    baaahhh.play().catch(() => {}); // blocked until the visitor taps
+  };
+  const cueBaaahhh = () => {
+    baaahhhStart = performance.now() + 2000;
+    setTimeout(playBaaahhh, 2000);
+  };
+  baaahhh.parentElement.addEventListener('animationstart', cueBaaahhh);
+  baaahhh.parentElement.addEventListener('animationiteration', cueBaaahhh);
+
   // A tap anywhere turns the sound on, also when it comes before the clip starts.
   // Both events are needed: iPhones do not send clicks for taps on plain page areas.
   const soundOn = () => {
     video.muted = false;
     if (video.paused) { video.play().catch(() => {}); video.pause(); }
+    if (baaahhh.paused) {
+      baaahhh.play().catch(() => {});
+      baaahhh.pause();
+      playBaaahhh(); // joins in if the tap comes in the middle of the sounds
+    }
   };
   document.addEventListener('touchend', soundOn);
   document.addEventListener('click', soundOn);
