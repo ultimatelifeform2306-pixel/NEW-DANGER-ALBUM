@@ -6,15 +6,18 @@
 <title>New Danger</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root { /* one size shared by the pictures and the lines, so the lines always match the picture */
+    --screen-h: 100vh;
+    --pic-w: min(100vw, var(--screen-h) * 0.9 * 1376 / 768);
+    --pic-h: calc(var(--pic-w) * 768 / 1376);
+    --line: clamp(4px, 0.8vh, 8px);
+  }
+  @supports (height: 100svh) { :root { --screen-h: 100svh; } }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden; }
   body { user-select: none; }
   /* Show: picture 1 (1-7s), picture 2 (7-13s), album cover (13-19s), then it repeats */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
-  .slide img { width: min(100vw, 143vh); height: auto; }
-  .slide-1 img { /* melt the grainy edges into the black background */
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-  }
+  .slide img { width: var(--pic-w); height: var(--pic-h); }
   body.play .slide { animation: slide 18s linear infinite both; }
   body.play .slide-1 { animation-delay: 1s; }
   body.play .slide-2 { animation-delay: 7s; }
@@ -35,21 +38,16 @@
     50% { background-position: 150px 40px; } 75% { background-position: 30px 180px; }
   }
   .film-vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.6)); }
-  /* White lines: draw in from opposite sides, then a gap keeps running through them */
+  /* White lines, glued to the top and bottom edge of the picture: draw in from opposite sides, then a gap keeps running through them */
   .line {
-    position: fixed; left: 0; right: 0; height: clamp(4px, 0.8vh, 8px); pointer-events: none;
+    position: fixed; left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); height: var(--line); pointer-events: none;
     background: linear-gradient(90deg, #fff 0 44%, #000 50%, #fff 56% 100%) 100% 0 / 300% 100% no-repeat;
     animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards, run 4s 1.2s linear infinite;
   }
-  .line-top { top: calc(5vh + env(safe-area-inset-top)); transform-origin: left; }
-  .line-bottom { bottom: calc(5vh + env(safe-area-inset-bottom)); transform-origin: right; animation-direction: normal, reverse; }
+  .line-top { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: left; }
+  .line-bottom { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: right; animation-direction: normal, reverse; }
   @keyframes draw { from { transform: scaleX(0); } }
   @keyframes run { from { background-position: 100% 0; } to { background-position: 0 0; } }
-  /* Upright phones: same framing as the wide screen, with the lines close around the picture */
-  @media (orientation: portrait) {
-    .line-top { top: calc(50% - 37vw); }
-    .line-bottom { bottom: calc(50% - 37vw); }
-  }
   @media (prefers-reduced-motion: reduce) { .line, .film-grain { animation: none; } }
 </style>
 </head>
