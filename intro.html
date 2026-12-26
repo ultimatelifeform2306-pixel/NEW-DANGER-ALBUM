@@ -109,6 +109,12 @@
     78.1962%, 80.6013% { bottom: calc(50% - var(--ep-w) * 295 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
     80.7911%, 99.8101% { bottom: calc(50% - var(--ep-w) * 242 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
   }
+  .subtitle { /* sits inside the picture, just above the bottom line; --shape is the picture's current height */
+    position: fixed; left: 0; right: 0; bottom: calc(50% - var(--ep-w) * var(--shape, 324) / 444 / 2 + var(--ep-w) * 0.02);
+    padding: 0 8px; text-align: center; white-space: pre-line; pointer-events: none;
+    font: 700 calc(var(--ep-w) * 0.046)/1.15 Arial, Helvetica, sans-serif; color: #fff;
+    text-shadow: 0 0 2px #000, 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000;
+  }
   .sound-hint {
     position: fixed; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom)); text-align: center;
     font: 600 15px/1.4 system-ui, sans-serif; color: #fbbfdc; pointer-events: none;
@@ -373,6 +379,7 @@
   <div class="film film-vignette" aria-hidden="true"></div>
   <div class="line line-top" aria-hidden="true"></div>
   <div class="line line-bottom" aria-hidden="true"></div>
+  <p class="subtitle"></p>
   <p class="sound-hint" hidden>Tap for sound</p>
 <script>
   // Where to go after the show. With no page set, the pictures keep repeating. Change this once the next page exists.
@@ -459,6 +466,70 @@
       if (Math.abs(drift) > 250) showAnimations().forEach(a => { a.currentTime -= drift; });
     });
   });
+
+  // English subtitles for EP video 1 (the voices are Japanese): start, end, text
+  const SUBTITLES = [
+    [6.24, 8.7, "You're nobody."],
+    [8.98, 10.0, "I hate you."],
+    [10.06, 12.8, "Nobody likes you."],
+    [12.88, 14.35, "I can't stand you."],
+    [14.4, 15.95, "You manipulate people."],
+    [15.98, 17.9, "You'll never succeed."],
+    [17.98, 19.8, "You should just die."],
+    [26.96, 30.85, "Can't you see that monkey\nwas toying with your ass?"],
+    [30.88, 35.1, "You were right\nto treat them coldly."],
+    [35.14, 36.08, "See?"],
+    [36.1, 40.0, "In the end, they betrayed you."],
+    [42.85, 45.5, "Don't worry, Kenos."],
+    [45.85, 48.6, "The past doesn't define you."],
+    [48.75, 51.5, "You're handsome, and special."],
+    [64.0, 66.3, "Everyone betrayed me."],
+    [66.45, 68.5, "I can't go on living."],
+    [68.88, 70.8, "Don't say that, you idiot!"],
+    [70.9, 71.85, "Vegeta?"],
+    [71.94, 77.3, "A Saiyan prince must never give up\nand need a successor!"],
+    [77.68, 83.3, "You dreamed of never giving up,\nand now you rely on others? Pathetic!"],
+    [83.5, 87.4, "You can't be a weakling\nwho needs human help!"],
+    [87.64, 89.55, "You've gone soft!"],
+    [89.64, 93.6, "Don't ever let others humiliate you!"],
+    [93.86, 96.6, "Don't let your weak past define you."],
+    [96.84, 101.4, "Your old lovers and old friends\nleft you behind."],
+    [101.9, 104.05, "So succeed on your own."],
+    [104.1, 107.3, "Kenos, your success is right here."],
+    [107.44, 108.75, "Don't give up now."],
+    [108.78, 111.35, "They abandoned you."],
+    [111.46, 114.7, "Your ex and your friends betrayed you."],
+    [114.98, 116.65, "But I'm different."],
+    [116.7, 121.15, "I won this success for you,\nnot for them."],
+    [121.2, 124.0, "You'll be the best rapper in the world."],
+    [124.24, 128.25, "The people trying to drag you down\nhave no power over you,"],
+    [128.3, 129.6, "my n***a!"],
+    [129.8, 131.2, "Got it."],
+    [132.5, 133.9, "You racist!"],
+    [148.0, 152.6, "Kenos Jaden Jackson is\nthe best rapper in the world."],
+    [152.94, 155.2, "Is that it, monkey?"],
+    [159.2, 159.97, "Hey, Frieza."],
+    [160.0, 162.2, "Come on, let's go now."],
+    [162.4, 166.6, "Let's meet the others\nat the Infinity Temple."],
+    [173.54, 175.85, "Shadow, when are they coming?"],
+    [175.92, 179.45, "I don't know.\nAsk Faker Black Goku."],
+    [179.54, 182.3, "How should I know, you ugly bitch."],
+    [204.86, 207.8, "We're here now."],
+    [221.74, 224.0, "Sorry we're late."],
+  ];
+  const subtitle = document.querySelector('.subtitle');
+  const showSubtitle = () => {
+    const t = epVideo.currentTime;
+    const active = playing === epVideo && !epVideo.ended;
+    const line = active && SUBTITLES.find(([start, end]) => t >= start && t < end);
+    const text = line ? line[2] : '';
+    if (subtitle.textContent !== text) {
+      subtitle.style.setProperty('--shape', t < 62.5 ? 324 : t < 159.08 ? 247 : t < 167 ? 295 : 242);
+      subtitle.textContent = text;
+    }
+    if (active) requestAnimationFrame(showSubtitle);
+  };
+  epVideo.addEventListener('playing', showSubtitle);
 
   // Sounds that belong to a picture start when it is fully visible, 2s into its scene.
   const sounds = [...document.querySelectorAll('.slide audio')].map(audio => {
