@@ -22,13 +22,12 @@
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: var(--pic-w); height: var(--pic-h); }
   .slide video { width: var(--vid-w); height: var(--vid-h); }
-  .slide-3 img { object-fit: cover; object-position: 50% 25%; } /* taller photo, trimmed to the same size as the others */
   body.play .slide { animation: slide 65s linear infinite both; }
   body.play .slide-1 { animation-delay: 1s; }
   body.play .slide-2 { animation-delay: 7s; }
   body.play .slide-3 { animation-delay: 13s; }
-  body.play .slide-4 { animation-name: quote; animation-delay: 19s; --write-start: 19.2s; --letter: 0.088s; }
-  body.play .slide-5 { animation-name: message; animation-delay: 30s; --write-start: 30.2s; --letter: 0.063s; }
+  body.play .slide-4 { animation-name: quote; animation-delay: 19s; --letter: 0.088s; }
+  body.play .slide-5 { animation-name: message; animation-delay: 30s; --letter: 0.063s; }
   body.play .slide-6 { animation-name: video; animation-delay: 47s; }
   /* 2s fade in, 1s hold, 3s fade out, then hidden while the rest shows */
   @keyframes slide { 0% { opacity: 0; } 3.077%, 4.615% { opacity: 1; } 9.231%, 100% { opacity: 0; } }
@@ -40,39 +39,41 @@
   @keyframes video { 0% { opacity: 0; } 3.077%, 23.846% { opacity: 1; } 28.462%, 100% { opacity: 0; } }
   .slide svg { width: var(--pic-w); height: var(--pic-h); }
   .slide path { fill: #fbbfdc; stroke: #fbbfdc; stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1 1; }
-  body.play .slide path { animation: write 65s linear infinite both; animation-delay: calc(var(--write-start) + var(--i) * var(--letter)); }
-  @keyframes write {
-    0% { stroke-dashoffset: 1; stroke-opacity: 0; fill-opacity: 0; }
-    0.01% { stroke-opacity: 1; }
-    0.538% { stroke-dashoffset: 0; fill-opacity: 0; }
-    0.923%, 50% { stroke-dashoffset: 0; stroke-opacity: 1; fill-opacity: 1; }
-    50.01%, 100% { stroke-dashoffset: 1; stroke-opacity: 0; fill-opacity: 0; }
+  .slide path { stroke-dashoffset: 1; stroke-opacity: 0; fill-opacity: 0; } /* not written yet */
+  .slide.writing path { animation: ink 0.6s linear calc(0.2s + var(--i) * var(--letter)) forwards; }
+  @keyframes ink {
+    0% { stroke-dashoffset: 1; stroke-opacity: 1; fill-opacity: 0; }
+    58% { stroke-dashoffset: 0; stroke-opacity: 1; fill-opacity: 0; }
+    100% { stroke-dashoffset: 0; stroke-opacity: 1; fill-opacity: 1; }
   }
 
-  /* Vintage look: rich warm colors, film grain and dark corners. The lines sit above it. */
-  .slide img, .slide video { filter: sepia(0.28) saturate(1.65) contrast(1.12); }
+  /* Vintage look: the warm colors are saved inside the pictures and the video, because coloring them
+     live makes phones lag. Only the film grain and dark corners are added here. */
   .film { position: fixed; inset: 0; pointer-events: none; }
-  .film-warm { background: #ffe2b0; mix-blend-mode: multiply; }
   .film-grain {
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+    inset: -220px; background: url("images/grain.png");
     opacity: 0.13; animation: grain 0.6s steps(1) infinite;
   }
   @keyframes grain {
-    0% { background-position: 0 0; } 25% { background-position: 70px 130px; }
-    50% { background-position: 150px 40px; } 75% { background-position: 30px 180px; }
+    0% { transform: none; } 25% { transform: translate(70px, 130px); }
+    50% { transform: translate(150px, 40px); } 75% { transform: translate(30px, 180px); }
   }
   .film-vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.6)); }
   /* White lines, glued to the top and bottom edge of the picture: draw in from opposite sides, then a gap keeps running through them */
   .line {
     position: fixed; left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); height: var(--line); pointer-events: none;
-    background: linear-gradient(90deg, #fff 0 44%, #000 50%, #fff 56% 100%) 100% 0 / 300% 100% no-repeat;
-    animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards, run 4s 1.2s linear infinite var(--run-direction, normal);
+    overflow: hidden; animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards;
+  }
+  .line::before {
+    content: ""; display: block; width: 300%; height: 100%;
+    background: linear-gradient(90deg, #fff 0 44%, #000 50%, #fff 56% 100%);
+    animation: run 4s 1.2s linear infinite both var(--run-direction, normal);
   }
   .line-top { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: left; }
   .line-bottom { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: right; --run-direction: reverse; }
   /* The frame changes to the size of the video, then changes back */
   body.play .line {
-    animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards, run 4s 1.2s linear infinite var(--run-direction, normal),
+    animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards,
       var(--fit) 65s 1s ease-in-out infinite both;
   }
   .line-top { --fit: fit-top; }
@@ -86,9 +87,10 @@
     71.385%, 98.923% { bottom: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
   }
   @keyframes draw { from { transform: scaleX(0); } }
-  @keyframes run { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @keyframes run { from { transform: translateX(-66.667%); } to { transform: none; } }
   @media (prefers-reduced-motion: reduce) {
-    .line, .film-grain, body.play .slide path { animation: none; }
+    .line, .line::before, .film-grain, .slide.writing path { animation: none; }
+    .slide path { stroke-dashoffset: 0; stroke-opacity: 1; fill-opacity: 1; }
     body.play .line { animation: var(--fit) 65s 1s ease-in-out infinite both; }
   }
 </style>
@@ -97,10 +99,8 @@
   <div class="slide slide-1"><img src="images/v-devil-present.jpg" width="1376" height="768" alt="V-devil present"></div>
   <div class="slide slide-2"><img src="images/baaahhh.jpg" width="1376" height="768" alt="Baaahhh"></div>
   <div class="slide slide-3"><img src="images/panel-sewi-cover.jpg" width="1179" height="868" alt="Panel Sewi in front of a pink and blue sky with a red cartoon rabbit"></div>
-  <div class="slide slide-6"><video src="video/interview.mp4" width="720" height="730" playsinline preload="auto" aria-label="Interview clip"></video></div>
-  <div class="film film-warm" aria-hidden="true"></div>
-  <!-- Written texts sit above the warm layer so the cloud pink stays pink.
-       Letter shapes from the "Manufacturing Consent" font (SIL Open Font License) -->
+  <div class="slide slide-6"><video src="video/interview.mp4" width="720" height="730" playsinline preload="none" aria-label="Interview clip"></video></div>
+  <!-- Letter shapes from the "Manufacturing Consent" font (SIL Open Font License) -->
   <div class="slide slide-4"><svg viewBox="0 0 1376 768" role="img" aria-label="“I used to be very lonely you have no idea” - Michael Jackson">
     <path style="--i:0" pathLength="1" d="M194.9 259.4Q187.8 254.8 184.6 250.9Q181.5 247.1 180.7 244.3Q179.9 241.5 179.9 239.8Q179.9 235.5 182.1 232.3Q184.3 229.1 187.2 227.3L200.6 236.1L199.3 238.1L198 237.4Q197.4 237 196.8 236.7Q196.2 236.5 195.4 236.5Q193.1 236.5 191.6 238.1Q190.1 239.7 189.4 242.1Q188.8 244.5 188.8 246.9Q188.8 251 190.6 253.9Q192.5 256.8 195.4 258.3ZM221.4 259.4Q214.3 254.8 211.2 250.9Q208 247.1 207.2 244.3Q206.5 241.5 206.5 239.8Q206.5 235.5 208.7 232.3Q210.9 229.1 213.7 227.3L227.1 236.1L225.8 238.1L224.6 237.4Q224 237 223.4 236.7Q222.8 236.5 222 236.5Q219.6 236.5 218.2 238.1Q216.7 239.7 216 242.1Q215.3 244.5 215.3 246.9Q215.3 251 217.2 253.9Q219 256.8 222 258.3Z"/>
     <path style="--i:1" pathLength="1" d="M245.8 287.1Q250.7 284.5 251.7 278.1Q251.8 276.8 251.8 275.5Q251.9 274.2 251.9 272.9V265.9H248.3Q244.7 265.9 243.6 267.6Q242.6 269.4 242.6 271Q242.6 271.6 242.6 272.2H240.8Q239.3 269.4 239.3 266.4Q239.3 261.9 241.4 259.7Q243.4 257.4 246.3 256.4Q249.2 255.4 251.9 255.1V252.5Q251.9 250.3 252.2 248.8Q252.6 247.2 253.9 245.6Q255.1 243.9 258 241.8Q259.5 240.6 261.2 239.5Q260.1 239.6 258.9 239.6Q255.7 239.6 252.8 238.9Q249.8 238.2 246.8 238.2Q241.6 238.2 240.1 242.2H237.8Q238.4 240.7 239.7 238.3Q241.1 236 243.3 233.6Q245.5 231.3 248.5 229.6Q251.6 227.9 255.5 227.9Q259.3 227.9 262.9 229.1Q266.4 230.4 270.1 230.4Q271.9 230.4 274.2 229.8Q276.5 229.2 278.5 227.2L278.4 229.9Q276.5 232.8 274.2 234.4Q272 235.9 269.8 237.6Q268.5 238.7 267.3 239.7Q266.1 240.6 265.4 242.6Q264.6 244.5 264.6 248.9V262.7V270.3Q264.6 272.7 264.3 274.5Q264 276.3 263.1 277.9Q261.1 281.5 257.2 283.7Q253.2 285.8 249 287.1ZM243.7 311.7Q238 311.7 235.5 308.4Q232.9 305 232.9 300.2Q232.9 295.1 236.4 292Q239.9 288.9 244.8 288.9Q249.8 288.9 255.6 290.7Q261.4 292.6 267.2 294.2Q268.2 293.7 268.9 293.2Q269.5 292.6 269.8 291.1Q270.1 289.6 270.1 286.1V248.9Q270.1 243.5 271.3 240.9Q272.5 238.3 275 236.7Q277.5 235 281.3 232.5L287 228.7L288.5 230.3Q286 231.8 285 234.6Q283.9 237.3 283.9 241V278.9Q276 292.3 263.3 301.6Q262 302.4 260.5 303.1Q259.1 303.8 257 303.8Q255.9 303.8 254.9 303.7Q254 303.5 253 303.4L243.9 302.3Q243 302.2 242.6 302.2Q241 302.2 239.9 303.1Q238.9 304 238.9 305.6Q238.9 307.6 240.3 308.8Q241.8 310.1 243.7 310.1Z"/>
@@ -270,14 +270,27 @@
   const NEXT_PAGE = null;
 
   // Start the show once all pictures are loaded, so no fade plays on a blank screen.
+  const video = document.querySelector('video');
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
     document.body.classList.add('play');
+    video.preload = 'auto'; // the video loads after the pictures, so it never holds up the start
     if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 66000);
   });
 
+  // Write the letters only while their scene is showing.
+  document.querySelectorAll('.slide-4, .slide-5').forEach(scene => {
+    const write = event => {
+      if (event.target !== scene) return; // the letters send these events too
+      scene.classList.remove('writing');
+      scene.getBoundingClientRect(); // makes the browser restart the writing
+      scene.classList.add('writing');
+    };
+    scene.addEventListener('animationstart', write);
+    scene.addEventListener('animationiteration', write);
+  });
+
   // Play the clip each time its scene comes around.
-  const video = document.querySelector('video');
   const playClip = () => {
     video.currentTime = 0;
     video.play().catch(() => {
