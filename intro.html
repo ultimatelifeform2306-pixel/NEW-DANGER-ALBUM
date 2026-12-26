@@ -6,13 +6,10 @@
 <title>New Danger</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  :root { /* sizes shared by the pictures and the lines, so the lines always match the picture */
+  :root { /* one size shared by the pictures and the lines, so the lines always match the picture */
     --screen-h: 100vh;
     --pic-w: min(100vw, var(--screen-h) * 0.9 * 1376 / 768);
     --pic-h: calc(var(--pic-w) * 768 / 1376);
-    /* The album cover photo is taller than the other pictures */
-    --cover-w: min(100vw, var(--screen-h) * 0.9 * 1179 / 868);
-    --cover-h: calc(var(--cover-w) * 868 / 1179);
     --line: clamp(4px, 0.8vh, 8px);
   }
   @supports (height: 100svh) { :root { --screen-h: 100svh; } }
@@ -21,7 +18,7 @@
   /* Show: picture 1 (1-7s), picture 2 (7-13s), album cover (13-19s), quote (19-30s), message (30-47s), then it repeats */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: var(--pic-w); height: var(--pic-h); }
-  .slide-3 img { width: var(--cover-w); height: var(--cover-h); }
+  .slide-3 img { object-fit: cover; object-position: 50% 25%; } /* taller photo, trimmed to the same size as the others */
   body.play .slide { animation: slide 46s linear infinite both; }
   body.play .slide-1 { animation-delay: 1s; }
   body.play .slide-2 { animation-delay: 7s; }
@@ -66,26 +63,10 @@
   }
   .line-top { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: left; }
   .line-bottom { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: right; --run-direction: reverse; }
-  /* The lines move to fit the taller cover (13-19s), then move back */
-  body.play .line {
-    animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards, run 4s 1.2s linear infinite var(--run-direction, normal),
-      var(--fit) 46s ease-in-out infinite;
-  }
-  .line-top { --fit: fit-top; }
-  .line-bottom { --fit: fit-bottom; }
-  @keyframes fit-top {
-    27.174%, 41.957% { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
-    28.913%, 40.217% { top: calc(50% - var(--cover-h) / 2 - var(--line) + 1px); left: calc(50% - var(--cover-w) / 2); width: var(--cover-w); }
-  }
-  @keyframes fit-bottom {
-    27.174%, 41.957% { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
-    28.913%, 40.217% { bottom: calc(50% - var(--cover-h) / 2 - var(--line) + 1px); left: calc(50% - var(--cover-w) / 2); width: var(--cover-w); }
-  }
   @keyframes draw { from { transform: scaleX(0); } }
   @keyframes run { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @media (prefers-reduced-motion: reduce) {
     .line, .film-grain, body.play .slide path { animation: none; }
-    body.play .line { animation: var(--fit) 46s ease-in-out infinite; }
   }
 </style>
 </head>
