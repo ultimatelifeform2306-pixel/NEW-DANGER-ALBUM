@@ -8,18 +8,19 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden; }
   body { user-select: none; }
-  /* Show: picture 1 (1-7s), picture 2 (7-13s), then it repeats */
+  /* Show: picture 1 (1-7s), picture 2 (7-13s), album cover (13-19s), then it repeats */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: min(100vw, 143vh); height: auto; }
   .slide-1 img { /* melt the grainy edges into the black background */
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
     mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
   }
-  body.play .slide { animation: slide 12s linear infinite both; }
+  body.play .slide { animation: slide 18s linear infinite both; }
   body.play .slide-1 { animation-delay: 1s; }
   body.play .slide-2 { animation-delay: 7s; }
-  /* 2s fade in, 1s hold, 3s fade out, then 6s hidden while the other picture shows */
-  @keyframes slide { 0% { opacity: 0; } 16.667%, 25% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  body.play .slide-3 { animation-delay: 13s; }
+  /* 2s fade in, 1s hold, 3s fade out, then 12s hidden while the other pictures show */
+  @keyframes slide { 0% { opacity: 0; } 11.111%, 16.667% { opacity: 1; } 33.333%, 100% { opacity: 0; } }
 
   /* Vintage look: rich warm colors, film grain and dark corners. The lines sit above it. */
   .slide img { filter: sepia(0.28) saturate(1.65) contrast(1.12); }
@@ -55,6 +56,7 @@
 <body>
   <div class="slide slide-1"><img src="images/v-devil-present.jpg" width="1376" height="768" alt="V-devil present"></div>
   <div class="slide slide-2"><img src="images/baaahhh.jpg" width="1376" height="768" alt="Baaahhh"></div>
+  <div class="slide slide-3"><img src="images/panel-sewi-back-cover.jpg" width="1376" height="768" alt="Panel Sewi, Sigmatiserie Vol 2. 01 Shetterdam_26, 02 Maddie Bag, 03 Loneliness, 04 Rai N Mood, 05 Big Boss"></div>
   <div class="film film-warm" aria-hidden="true"></div>
   <div class="film film-grain" aria-hidden="true"></div>
   <div class="film film-vignette" aria-hidden="true"></div>
@@ -64,11 +66,11 @@
   // Where to go after the show. With no page set, the pictures keep repeating. Change this once the next page exists.
   const NEXT_PAGE = null;
 
-  // Start the show once both pictures are loaded, so no fade plays on a blank screen.
+  // Start the show once all pictures are loaded, so no fade plays on a blank screen.
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
     document.body.classList.add('play');
-    if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 13000);
+    if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 19000);
   });
 </script>
 </body>
