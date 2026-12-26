@@ -14,7 +14,7 @@
   }
   .intro { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12vh; }
   .title {
-    font-size: clamp(4rem, 18vw, 12rem); line-height: 0.9; letter-spacing: 0.04em;
+    font-size: min(18vw, 26.7vh, 12rem); line-height: 0.9; letter-spacing: 0.04em;
     text-transform: uppercase; animation: flicker 4s infinite;
   }
   .start {
@@ -40,6 +40,13 @@
   @keyframes draw { from { transform: scaleX(0); } }
   @keyframes run { from { background-position: 100% 0; } to { background-position: 0 0; } }
   body.started .line { transform: scaleX(0); transition: transform 0.6s cubic-bezier(0.7, 0, 0.2, 1); }
+  /* Upright phones: same framing as the wide screen, with the lines close around a bigger title */
+  @media (orientation: portrait) {
+    .title { font-size: 22vw; }
+    .intro { gap: 13.5vw; }
+    .line-top { top: calc(50% - 37vw); }
+    .line-bottom { bottom: calc(50% - 37vw); }
+  }
   @media (prefers-reduced-motion: reduce) { .line { animation: none; } }
 </style>
 </head>
