@@ -10,40 +10,47 @@
     --screen-h: 100vh;
     --pic-w: min(100vw, var(--screen-h) * 0.9 * 1376 / 768);
     --pic-h: calc(var(--pic-w) * 768 / 1376);
+    /* The video is almost square, so it has its own frame size */
+    --vid-w: min(100vw, var(--screen-h) * 0.9 * 720 / 730);
+    --vid-h: calc(var(--vid-w) * 730 / 720);
     --line: clamp(4px, 0.8vh, 8px);
   }
   @supports (height: 100svh) { :root { --screen-h: 100svh; } }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden; }
   body { user-select: none; }
-  /* Show: picture 1 (1-7s), picture 2 (7-13s), album cover (13-19s), quote (19-30s), message (30-47s), then it repeats */
+  /* Show: picture 1 (1-7s), picture 2 (7-13s), album cover (13-19s), quote (19-30s), message (30-47s), video (47-66s), then it repeats */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: var(--pic-w); height: var(--pic-h); }
+  .slide video { width: var(--vid-w); height: var(--vid-h); }
   .slide-3 img { object-fit: cover; object-position: 50% 25%; } /* taller photo, trimmed to the same size as the others */
-  body.play .slide { animation: slide 46s linear infinite both; }
+  body.play .slide { animation: slide 65s linear infinite both; }
   body.play .slide-1 { animation-delay: 1s; }
   body.play .slide-2 { animation-delay: 7s; }
   body.play .slide-3 { animation-delay: 13s; }
   body.play .slide-4 { animation-name: quote; animation-delay: 19s; --write-start: 19.2s; --letter: 0.088s; }
   body.play .slide-5 { animation-name: message; animation-delay: 30s; --write-start: 30.2s; --letter: 0.063s; }
+  body.play .slide-6 { animation-name: video; animation-delay: 47s; }
   /* 2s fade in, 1s hold, 3s fade out, then hidden while the rest shows */
-  @keyframes slide { 0% { opacity: 0; } 4.348%, 6.522% { opacity: 1; } 13.043%, 100% { opacity: 0; } }
+  @keyframes slide { 0% { opacity: 0; } 3.077%, 4.615% { opacity: 1; } 9.231%, 100% { opacity: 0; } }
 
   /* Writing: each letter is traced like a pen stroke, then fills with ink. Both texts fade out over 3s */
-  @keyframes quote { 0% { opacity: 0; } 0.217%, 17.391% { opacity: 1; } 23.913%, 100% { opacity: 0; } }
-  @keyframes message { 0% { opacity: 0; } 0.217%, 30.435% { opacity: 1; } 36.957%, 100% { opacity: 0; } }
+  @keyframes quote { 0% { opacity: 0; } 0.154%, 12.308% { opacity: 1; } 16.923%, 100% { opacity: 0; } }
+  @keyframes message { 0% { opacity: 0; } 0.154%, 21.538% { opacity: 1; } 26.154%, 100% { opacity: 0; } }
+  /* 2s fade in, then 3s fade out as the 16.8s clip ends */
+  @keyframes video { 0% { opacity: 0; } 3.077%, 23.846% { opacity: 1; } 28.462%, 100% { opacity: 0; } }
   .slide svg { width: var(--pic-w); height: var(--pic-h); }
   .slide path { fill: #fbbfdc; stroke: #fbbfdc; stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1 1; }
-  body.play .slide path { animation: write 46s linear infinite both; animation-delay: calc(var(--write-start) + var(--i) * var(--letter)); }
+  body.play .slide path { animation: write 65s linear infinite both; animation-delay: calc(var(--write-start) + var(--i) * var(--letter)); }
   @keyframes write {
     0% { stroke-dashoffset: 1; stroke-opacity: 0; fill-opacity: 0; }
     0.01% { stroke-opacity: 1; }
-    0.761% { stroke-dashoffset: 0; fill-opacity: 0; }
-    1.304%, 50% { stroke-dashoffset: 0; stroke-opacity: 1; fill-opacity: 1; }
+    0.538% { stroke-dashoffset: 0; fill-opacity: 0; }
+    0.923%, 50% { stroke-dashoffset: 0; stroke-opacity: 1; fill-opacity: 1; }
     50.01%, 100% { stroke-dashoffset: 1; stroke-opacity: 0; fill-opacity: 0; }
   }
 
   /* Vintage look: rich warm colors, film grain and dark corners. The lines sit above it. */
-  .slide img { filter: sepia(0.28) saturate(1.65) contrast(1.12); }
+  .slide img, .slide video { filter: sepia(0.28) saturate(1.65) contrast(1.12); }
   .film { position: fixed; inset: 0; pointer-events: none; }
   .film-warm { background: #ffe2b0; mix-blend-mode: multiply; }
   .film-grain {
@@ -63,10 +70,26 @@
   }
   .line-top { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: left; }
   .line-bottom { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); transform-origin: right; --run-direction: reverse; }
+  /* The frame changes to the size of the video, then changes back */
+  body.play .line {
+    animation: draw 1.2s cubic-bezier(0.7, 0, 0.2, 1) backwards, run 4s 1.2s linear infinite var(--run-direction, normal),
+      var(--fit) 65s 1s ease-in-out infinite both;
+  }
+  .line-top { --fit: fit-top; }
+  .line-bottom { --fit: fit-bottom; }
+  @keyframes fit-top {
+    0%, 70.154%, 100% { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
+    71.385%, 98.923% { top: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
+  }
+  @keyframes fit-bottom {
+    0%, 70.154%, 100% { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
+    71.385%, 98.923% { bottom: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
+  }
   @keyframes draw { from { transform: scaleX(0); } }
   @keyframes run { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @media (prefers-reduced-motion: reduce) {
     .line, .film-grain, body.play .slide path { animation: none; }
+    body.play .line { animation: var(--fit) 65s 1s ease-in-out infinite both; }
   }
 </style>
 </head>
@@ -74,6 +97,7 @@
   <div class="slide slide-1"><img src="images/v-devil-present.jpg" width="1376" height="768" alt="V-devil present"></div>
   <div class="slide slide-2"><img src="images/baaahhh.jpg" width="1376" height="768" alt="Baaahhh"></div>
   <div class="slide slide-3"><img src="images/panel-sewi-cover.jpg" width="1179" height="868" alt="Panel Sewi in front of a pink and blue sky with a red cartoon rabbit"></div>
+  <div class="slide slide-6"><video src="video/interview.mp4" width="720" height="730" playsinline preload="auto" aria-label="Interview clip"></video></div>
   <div class="film film-warm" aria-hidden="true"></div>
   <!-- Written texts sit above the warm layer so the cloud pink stays pink.
        Letter shapes from the "Manufacturing Consent" font (SIL Open Font License) -->
@@ -249,8 +273,30 @@
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
     document.body.classList.add('play');
-    if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 47000);
+    if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 66000);
   });
+
+  // Play the clip each time its scene comes around.
+  const video = document.querySelector('video');
+  const playClip = () => {
+    video.currentTime = 0;
+    video.play().catch(() => {
+      // Browsers block sound until the visitor taps, so play it silently instead.
+      video.muted = true;
+      video.play().catch(() => {});
+    });
+  };
+  video.parentElement.addEventListener('animationstart', playClip);
+  video.parentElement.addEventListener('animationiteration', playClip);
+
+  // A tap anywhere turns the sound on, also when it comes before the clip starts.
+  // Both events are needed: iPhones do not send clicks for taps on plain page areas.
+  const soundOn = () => {
+    video.muted = false;
+    if (video.paused) { video.play().catch(() => {}); video.pause(); }
+  };
+  document.addEventListener('touchend', soundOn);
+  document.addEventListener('click', soundOn);
 </script>
 </body>
 </html>
