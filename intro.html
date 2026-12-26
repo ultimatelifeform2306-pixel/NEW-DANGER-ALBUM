@@ -23,7 +23,8 @@
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden; }
   body { user-select: none; }
   /* Show: picture 1 with sound (1-11s), picture 2 with sound (11-20s), album cover (20-26s), quote (26-41s), message (41-58s), interview (58-77s),
-     announcement (77-89s), EP video 1 (89-317s), then it repeats. The lines are purple from the announcement on */
+     announcement (77-89s), EP video 1 (89-317s), then it repeats. The lines are white,
+     red for the interview, and purple from the announcement on */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: var(--pic-w); height: var(--pic-h); }
   .slide video { width: var(--vid-w); height: var(--vid-h); }
@@ -91,7 +92,7 @@
   }
   .line-top { --fit: fit-top; }
   .line-bottom { --fit: fit-bottom; }
-  @keyframes tint { 0%, 23.9873%, 100% { color: #fff; } 24.3038%, 99.8101% { color: #a23dff; } }
+  @keyframes tint { 0%, 17.8481%, 100% { color: #fff; } 18.1013%, 23.8608% { color: #ff1f2d; } 24.1772%, 99.8101% { color: #a23dff; } }
   @keyframes fit-top {
     0%, 17.9114%, 24.0506%, 27.7215%, 100% { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
     18.1646%, 23.8291% { top: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
@@ -108,6 +109,11 @@
     78.1962%, 80.6013% { bottom: calc(50% - var(--ep-w) * 295 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
     80.7911%, 99.8101% { bottom: calc(50% - var(--ep-w) * 242 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
   }
+  .sound-hint {
+    position: fixed; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom)); text-align: center;
+    font: 600 15px/1.4 system-ui, sans-serif; color: #fbbfdc; pointer-events: none;
+  }
+  @media (max-height: 500px) { .sound-hint { bottom: 1px; font-size: 13px; } } /* sideways phones: under the line */
   @keyframes draw { from { transform: scaleX(0); } }
   @keyframes run { from { transform: translateX(-66.667%); } to { transform: none; } }
   @media (prefers-reduced-motion: reduce) {
@@ -367,6 +373,7 @@
   <div class="film film-vignette" aria-hidden="true"></div>
   <div class="line line-top" aria-hidden="true"></div>
   <div class="line line-bottom" aria-hidden="true"></div>
+  <p class="sound-hint" hidden>Tap for sound</p>
 <script>
   // Where to go after the show. With no page set, the pictures keep repeating. Change this once the next page exists.
   const NEXT_PAGE = null;
@@ -376,9 +383,27 @@
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
     document.body.classList.add('play');
-    interview.preload = 'auto'; // the video loads after the pictures, so it never holds up the start
+    loadMedia(); // after the pictures, so the big files never hold up the start
     if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 317000);
   });
+
+  // Download each sound and video completely, then play it from memory. Some phones (iPhones above all)
+  // refuse to play a video straight from a server that cannot send it in pieces.
+  const loadMedia = async () => {
+    for (const media of [...document.querySelectorAll('audio'), interview, epVideo]) {
+      try {
+        const response = await fetch(media.getAttribute('src'));
+        if (!response.ok) throw new Error(response.status);
+        const type = media.tagName === 'AUDIO' ? 'audio/mpeg' : 'video/mp4';
+        media.src = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type }));
+      } catch {
+        media.preload = 'auto'; // opened as a plain file: use it directly
+        media.load();
+      }
+      media.loaded = true;
+      media.dispatchEvent(new Event('loaded'));
+    }
+  };
 
   // Write the letters only while their scene is showing.
   document.querySelectorAll('.slide-4, .slide-5, .slide-7').forEach(scene => {
@@ -403,11 +428,18 @@
     const playClip = () => {
       if (playing && playing !== video) playing.pause();
       playing = video;
-      if (video === interview) epVideo.preload = 'auto'; // start loading the long one early
+      if (!video.loaded) { // still downloading: the show waits for it
+        showAnimations().forEach(a => a.pause());
+        video.addEventListener('loaded', playClip, { once: true });
+        return;
+      }
+      showAnimations().forEach(a => a.play());
       video.currentTime = 0;
-      video.play().catch(() => {
+      video.play().catch(error => {
+        if (error.name !== 'NotAllowedError') return;
         // Browsers block sound until the visitor taps, so play it silently instead.
         video.muted = true;
+        soundHint.hidden = false;
         video.play().catch(() => {});
       });
     };
@@ -447,8 +479,11 @@
   });
 
   // A tap anywhere turns the sound on, also when it comes before the clip starts.
+  const soundHint = document.querySelector('.sound-hint');
+  soundHint.hidden = !!navigator.userActivation?.hasBeenActive;
   // Both events are needed: iPhones do not send clicks for taps on plain page areas.
   const soundOn = () => {
+    soundHint.hidden = true;
     for (const video of videos) {
       video.muted = false;
       if (video.paused && video !== playing) { video.play().catch(() => {}); video.pause(); }
