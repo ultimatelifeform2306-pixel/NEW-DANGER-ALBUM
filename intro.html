@@ -3,40 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>KANEL GANG — New Danger</title>
+<title>New Danger</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden; }
-  body {
-    font-family: "Impact", "Haettenschweiler", "Arial Narrow Bold", sans-serif;
-    display: flex; align-items: center; justify-content: center;
-    user-select: none;
-  }
-  .intro { text-align: center; }
-  .title {
-    font-size: min(18vw, 26.7vh, 12rem); line-height: 0.9; letter-spacing: 0.04em;
-    text-transform: uppercase; animation: flicker 4s infinite;
-  }
-  @keyframes flicker {
-    0%, 92%, 100% { opacity: 1; }
-    93% { opacity: 0.3; } 94% { opacity: 1; } 96% { opacity: 0.5; } 97% { opacity: 1; }
-  }
-  /* Show: title (0-4s), picture 1 (4-10s), picture 2 (10-16s), title comes back (16-18s) */
+  body { user-select: none; }
+  /* Show: picture 1 (1-7s), picture 2 (7-13s), then it repeats */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: min(100vw, 143vh); height: auto; }
   .slide-1 img { /* melt the grainy edges into the black background */
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
     mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
   }
-  body.play .intro { animation: titleOut 1s 3s ease-in-out forwards, titleIn 2s 16s ease-in-out forwards; }
-  body.play.has-next .intro { animation: titleOut 1s 3s ease-in-out forwards; }
-  body.play .slide { animation: slide 6s linear both; }
-  body.play .slide-1 { animation-delay: 4s; }
-  body.play .slide-2 { animation-delay: 10s; }
-  @keyframes titleOut { to { opacity: 0; } }
-  @keyframes titleIn { from { opacity: 0; } to { opacity: 1; } }
-  /* 2s fade in, 1s hold, 3s fade out */
-  @keyframes slide { 0% { opacity: 0; } 33.333%, 50% { opacity: 1; } 100% { opacity: 0; } }
+  body.play .slide { animation: slide 12s linear infinite both; }
+  body.play .slide-1 { animation-delay: 1s; }
+  body.play .slide-2 { animation-delay: 7s; }
+  /* 2s fade in, 1s hold, 3s fade out, then 6s hidden while the other picture shows */
+  @keyframes slide { 0% { opacity: 0; } 16.667%, 25% { opacity: 1; } 50%, 100% { opacity: 0; } }
 
   /* Vintage look: rich warm colors, film grain and dark corners. The lines sit above it. */
   .slide img { filter: sepia(0.28) saturate(1.65) contrast(1.12); }
@@ -61,19 +44,15 @@
   .line-bottom { bottom: calc(5vh + env(safe-area-inset-bottom)); transform-origin: right; animation-direction: normal, reverse; }
   @keyframes draw { from { transform: scaleX(0); } }
   @keyframes run { from { background-position: 100% 0; } to { background-position: 0 0; } }
-  /* Upright phones: same framing as the wide screen, with the lines close around a bigger title */
+  /* Upright phones: same framing as the wide screen, with the lines close around the picture */
   @media (orientation: portrait) {
-    .title { font-size: 22vw; }
     .line-top { top: calc(50% - 37vw); }
     .line-bottom { bottom: calc(50% - 37vw); }
   }
-  @media (prefers-reduced-motion: reduce) { .line, .title, .film-grain { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .line, .film-grain { animation: none; } }
 </style>
 </head>
 <body>
-  <main class="intro">
-    <h1 class="title">KANEL<br>GANG</h1>
-  </main>
   <div class="slide slide-1"><img src="images/v-devil-present.jpg" width="1376" height="768" alt="V-devil present"></div>
   <div class="slide slide-2"><img src="images/baaahhh.jpg" width="1376" height="768" alt="Baaahhh"></div>
   <div class="film film-warm" aria-hidden="true"></div>
@@ -82,17 +61,14 @@
   <div class="line line-top" aria-hidden="true"></div>
   <div class="line line-bottom" aria-hidden="true"></div>
 <script>
-  // Where to go after the show. With no page set, the title comes back and stays. Change this once the next page exists.
+  // Where to go after the show. With no page set, the pictures keep repeating. Change this once the next page exists.
   const NEXT_PAGE = null;
 
   // Start the show once both pictures are loaded, so no fade plays on a blank screen.
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
-    if (NEXT_PAGE) document.body.classList.add('has-next');
     document.body.classList.add('play');
-  });
-  document.querySelector('.slide-2').addEventListener('animationend', () => {
-    if (NEXT_PAGE) location.href = NEXT_PAGE;
+    if (NEXT_PAGE) setTimeout(() => { location.href = NEXT_PAGE; }, 13000);
   });
 </script>
 </body>
