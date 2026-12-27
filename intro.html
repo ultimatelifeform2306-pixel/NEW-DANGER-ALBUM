@@ -198,6 +198,17 @@
     #dpad { grid-template: repeat(3, 46px) / repeat(3, 46px); } #a { width: 80px; height: 80px; }
   }
 
+  /* Song card: swipes in from the right, like choosing a quest in a fighting game, while the map moves aside and gets darker */
+  #world { transition: filter .4s; }
+  .card-open #world { filter: brightness(.45) saturate(.8); }
+  .card-moves #world { transition: filter .4s, transform .5s cubic-bezier(.2, .8, .2, 1); }
+  #card { position: absolute; z-index: 5; right: 4px; --size: min(100vw - 8px, 100svh - 235px, 760px); width: var(--size); top: calc((100svh - 215px + 40px) / 2); translate: 0 -50%; cursor: pointer; visibility: hidden; transform: translateX(112%) skewX(-7deg); transition: transform .3s cubic-bezier(.6, 0, .9, .4), visibility 0s .3s; }
+  #card img { display: block; width: 100%; height: auto; }
+  .card-open #card { visibility: visible; transform: none; transition: transform .5s cubic-bezier(.16, 1.25, .35, 1), visibility 0s; }
+  .card-open #title { opacity: 0; }
+  @media (hover: hover) and (pointer: fine) { #card { right: 24px; --size: min(100vw - 48px, 100svh - 160px, 900px); top: calc(50% + 6px); } }
+  @media (orientation: landscape) and (max-height: 540px) { #card { --size: min(60vw, 100svh - 4px); top: 50%; } .card-open #pads { display: none; } }
+
   /* Welcome: 2s fade in, short hold, 3s fade out onto the map */
   #welcome { position: absolute; inset: 0; z-index: 9; background: #000; display: grid; place-items: center; text-align: center; }
   #welcome p { font: 400 min(118px, 15vw, 20vh)/1.05 London, serif; padding: .15em 16px; color: transparent; background: url(images/sky-line.png) repeat-x 0 0 / auto 100%; -webkit-background-clip: text; background-clip: text; opacity: 0; }
@@ -473,6 +484,7 @@
     <div id="goal"><p id="hint" aria-live="polite"></p></div>
     <div id="pads"><div id="dpad"><button data-k="up" aria-label="Up">▲</button><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button><button data-k="down" aria-label="Down">▼</button><i></i></div><button id="a" aria-label="A: choose this song">A</button></div>
   </footer>
+  <div id="card"><img alt=""></div>
   <div id="welcome"><p>Welcome to<br>Panel sewi<br>sigmatiserie<br>Vol.2</p></div>
   </div>
   <p class="subtitle"></p>
@@ -693,7 +705,8 @@
   const W = 1344, H = 756;
   // The songs of Vol.2 and where they are on the map. The songs themselves are not here yet
   const PLACES = [
-    { name: 'SHETTERDAM-26', x: 685, y: 350, r: 100, inPicture: true }, // its temple and name are part of the picture
+    { name: 'SHETTERDAM-26', x: 685, y: 350, r: 100, inPicture: true,
+      card: 'images/card-shetterdam-26.webp', about: 'Shetterdam_26. Best line: Never talk about my problem i prefer to lose my mind. my time is not your time.' }, // its temple and name are part of the picture
     { name: 'MADDIE BAG', x: 275, y: 290, r: 60 },
     { name: 'LONELINESS', x: 165, y: 512, r: 60 },
     { name: 'RAI N MOOD', x: 1160, y: 365, r: 60 },
@@ -731,8 +744,9 @@
   const here = () => PLACES.find((p) => Math.hypot(x - p.x, y - p.y) < p.r);
   const say = () => {
     const p = here();
-    const text = !p ? 'Move to a song and press A.'
-      : `${p.name} is coming soon.`;
+    const text = mode === 'card' ? 'Tap or press A to close.'
+      : !p ? 'Move to a song and press A.'
+      : p.card ? `Press A to open ${p.name}.` : `${p.name} is coming soon.`;
     if (hint.textContent !== text) hint.textContent = text;
     cursor.classList.toggle('ready', !!p);
   };
@@ -771,8 +785,42 @@
     requestAnimationFrame(step);
   };
 
+  // The song card
+  const card = $('#card'), cardImage = $('#card img'), body = document.body;
+  PLACES.forEach((p) => { if (p.card) new Image().src = p.card; }); // ready before the first click
+  const whoosh = (from, to) => {
+    if (!audio || audio.state !== 'running') return;
+    const t = audio.currentTime, length = 0.35, buffer = audio.createBuffer(1, audio.sampleRate * length, audio.sampleRate);
+    buffer.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
+    const n = audio.createBufferSource(), filter = audio.createBiquadFilter(), g = audio.createGain();
+    n.buffer = buffer; filter.type = 'bandpass'; filter.Q.value = 1.5;
+    filter.frequency.setValueAtTime(from, t); filter.frequency.exponentialRampToValueAtTime(to, t + length);
+    g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + length);
+    n.connect(filter).connect(g).connect(audio.destination); n.start(t);
+  };
+  const openCard = (p) => {
+    mode = 'card'; target = null; held.clear(); [x, y] = [p.x, p.y + 28];
+    cardImage.src = p.card; cardImage.alt = p.about;
+    draw(); say();
+    body.classList.add('card-open', 'card-moves');
+    // Move the place to the free space on the left
+    const w = stage.clientWidth, h = stage.clientHeight, z = scale * 1.35, free = Math.max(w - card.offsetWidth, w * 0.3);
+    const inside = (v, size, view) => Math.min(0, Math.max(view - size, v));
+    world.style.transform = `translate(${inside(free / 2 - p.x * z, W * z, w)}px,${inside(h / 2 - p.y * z, H * z, h)}px) scale(${z})`;
+    whoosh(500, 3500); tone(784, 0.2, 0.12); tone(1175, 0.29, 0.25);
+  };
+  const closeCard = () => {
+    if (mode !== 'card') return;
+    mode = 'closing'; body.classList.remove('card-open');
+    draw(); whoosh(2500, 400);
+    setTimeout(() => { body.classList.remove('card-moves'); mode = 'map'; say(); }, 500);
+  };
+  card.addEventListener('click', closeCard);
+
   const pressA = () => {
+    if (mode === 'card') return closeCard();
     if (mode !== 'map' || !here()) return;
+    if (here().card) return openCard(here());
     tone(392, 0, 0.1); tone(330, 0.11, 0.16);
     cursor.classList.remove('no'); cursor.getBoundingClientRect(); cursor.classList.add('no');
   };
@@ -783,6 +831,7 @@
     wake(); skip();
     const k = KEYS[e.key] || KEYS[e.key.toLowerCase()];
     if (k) { held.add(k); e.preventDefault(); }
+    else if (e.key === 'Escape') closeCard();
     else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && e.target.tagName !== 'BUTTON') { e.preventDefault(); pressA(); }
   });
   addEventListener('keyup', (e) => held.delete(KEYS[e.key] || KEYS[e.key.toLowerCase()]));
@@ -794,13 +843,20 @@
   });
   $('#a').addEventListener('click', pressA);
   const aim = (e) => { target = [(e.clientX - stage.getBoundingClientRect().left + camX) / scale, (e.clientY - stage.getBoundingClientRect().top + camY) / scale]; };
-  let pressedOnPlace = false;
+  // Touching a song that has a card opens it at once; its name above it counts too
+  let pressed = null;
   stage.addEventListener('pointerdown', (e) => {
     if (mode !== 'map') return;
-    aim(e); const p = here(); pressedOnPlace = p && Math.hypot(target[0] - p.x, target[1] - p.y) < p.r;
+    aim(e);
+    const [tx, ty] = target;
+    pressed = PLACES.find((p) => p.card && Math.abs(tx - p.x) < 130 && ty > p.y - 135 && ty < p.y + 130);
   });
   stage.addEventListener('pointermove', (e) => { if (mode === 'map' && e.buttons) aim(e); });
-  stage.addEventListener('click', () => { if (pressedOnPlace) { pressedOnPlace = false; pressA(); } });
+  stage.addEventListener('click', () => {
+    if (mode === 'card') closeCard();
+    else if (mode === 'map' && pressed) openCard(pressed);
+    pressed = null;
+  });
   addEventListener('click', wake);
   addEventListener('contextmenu', (e) => e.preventDefault());
 
