@@ -116,6 +116,14 @@
     font: 700 calc(var(--ep-w) * 0.046)/1.15 Arial, Helvetica, sans-serif; color: #fff;
     text-shadow: 0 0 2px #000, 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000;
   }
+  /* Jumps to the cutscene (EP video 1) and is gone from there on: the cutscene cannot be skipped */
+  .skip {
+    position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(56px + env(safe-area-inset-bottom)); min-width: 88px; min-height: 48px; padding: 4px 16px 8px;
+    font: 400 28px/1 London, serif; color: #fbbfdc; background: rgba(0, 0, 0, 0.55); border: 2px solid currentColor; cursor: pointer;
+  }
+  .skip[hidden], body:not(.play) .skip, body.gaming .skip { display: none; }
+  .skip:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  @media (max-height: 500px) { .skip { bottom: 8px; min-width: 0; padding-inline: 12px; font-size: 22px; } }
   .sound-hint {
     position: fixed; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom)); text-align: center;
     font: 600 15px/1.4 system-ui, sans-serif; color: #fbbfdc; pointer-events: none;
@@ -468,12 +476,14 @@
   <div id="welcome"><p>Welcome to<br>Panel sewi<br>sigmatiserie<br>Vol.2</p></div>
   </div>
   <p class="subtitle"></p>
+  <button class="skip" type="button">Skip</button>
   <p class="sound-hint" hidden>Tap for sound</p>
 <script>
   const game = document.querySelector('#game');
   let startGame; // set by the game at the end of this script
 
   // Start the show once all pictures are loaded, so no fade plays on a blank screen.
+  const skipButton = document.querySelector('.skip');
   const [interview, epVideo] = document.querySelectorAll('.slide video');
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
@@ -523,11 +533,12 @@
   videos.forEach(video => {
     const scene = video.parentElement;
     const playClip = () => {
+      if (skipButton.disabled && video !== epVideo) return; // this clip was skipped
       if (playing && playing !== video) playing.pause();
       playing = video;
       if (!video.loaded) { // still downloading: the show waits for it
         showAnimations().forEach(a => a.pause());
-        video.addEventListener('loaded', playClip, { once: true });
+        video.addEventListener('loaded', () => { if (playing === video) playClip(); }, { once: true });
         return;
       }
       showAnimations().forEach(a => a.play());
@@ -632,12 +643,14 @@
       audio.play().catch(() => {}); // blocked until the visitor taps
     };
     const cue = () => {
+      if (skipButton.disabled) return; // this picture was skipped
       start = performance.now() + 2000;
       setTimeout(play, 2000);
     };
     audio.parentElement.addEventListener('animationstart', cue);
     audio.parentElement.addEventListener('animationiteration', cue);
-    return { audio, play };
+    const stop = () => { start = Infinity; audio.pause(); };
+    return { audio, play, stop };
   });
 
   // A tap anywhere turns the sound on, also when it comes before the clip starts.
@@ -658,6 +671,18 @@
       play(); // joins in if the tap comes in the middle of the sound
     }
   };
+  // Skip: only up to the cutscene
+  const CUTSCENE = 89000;
+  skipButton.addEventListener('click', () => {
+    if (skipButton.disabled) return;
+    skipButton.disabled = true;
+    skipButton.textContent = 'Loading...'; // seen only while the cutscene is still downloading
+    sounds.forEach(sound => sound.stop());
+    playing?.pause(); playing = null;
+    showAnimations().forEach(a => { a.currentTime = CUTSCENE; a.play(); });
+  });
+  epVideo.addEventListener('playing', () => { skipButton.hidden = true; });
+
   document.addEventListener('touchend', soundOn);
   document.addEventListener('click', soundOn);
 
