@@ -116,12 +116,12 @@
     font: 700 calc(var(--ep-w) * 0.046)/1.15 Arial, Helvetica, sans-serif; color: #fff;
     text-shadow: 0 0 2px #000, 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000;
   }
-  /* Jumps to the cutscene (EP video 1) and is gone from there on: the cutscene cannot be skipped */
+  /* Jumps to the cutscene (EP video 1), and from there to the game */
   .skip {
     position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(56px + env(safe-area-inset-bottom)); min-width: 88px; min-height: 48px; padding: 4px 16px 8px;
     font: 400 28px/1 London, serif; color: #fbbfdc; background: rgba(0, 0, 0, 0.55); border: 2px solid currentColor; cursor: pointer;
   }
-  .skip[hidden], body:not(.play) .skip, body.gaming .skip { display: none; }
+  body:not(.play) .skip, body.gaming .skip { display: none; }
   .skip:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   @media (max-height: 500px) { .skip { bottom: 8px; min-width: 0; padding-inline: 12px; font-size: 22px; } }
   .sound-hint {
@@ -489,6 +489,7 @@
 
   // Start the show once all pictures are loaded, so no fade plays on a blank screen.
   const skipButton = document.querySelector('.skip');
+  let skipped = false; // the part before the cutscene was skipped
   const [interview, epVideo] = document.querySelectorAll('.slide video');
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
@@ -538,7 +539,7 @@
   videos.forEach(video => {
     const scene = video.parentElement;
     const playClip = () => {
-      if (skipButton.disabled && video !== epVideo) return; // this clip was skipped
+      if (skipped && video !== epVideo) return; // this clip was skipped
       if (playing && playing !== video) playing.pause();
       playing = video;
       if (!video.loaded) { // still downloading: the show waits for it
@@ -648,7 +649,7 @@
       audio.play().catch(() => {}); // blocked until the visitor taps
     };
     const cue = () => {
-      if (skipButton.disabled) return; // this picture was skipped
+      if (skipped) return; // this picture was skipped
       start = performance.now() + 2000;
       setTimeout(play, 2000);
     };
@@ -662,31 +663,39 @@
   const soundHint = document.querySelector('.sound-hint');
   soundHint.hidden = !!navigator.userActivation?.hasBeenActive;
   // Both events are needed: iPhones do not send clicks for taps on plain page areas.
+  const unlock = media => { // iPhones only allow a sound later if it was started once during a tap
+    if (media.unlocked || !media.loaded) return;
+    media.unlocked = true;
+    media.play().catch(() => {});
+    media.pause();
+  };
   const soundOn = () => {
     if (document.body.classList.contains('gaming')) return;
     soundHint.hidden = true;
     for (const video of videos) {
       video.muted = false;
-      if (video.paused && video !== playing) { video.play().catch(() => {}); video.pause(); }
+      if (video.paused && video !== playing) unlock(video);
     }
     for (const { audio, play } of sounds) {
       if (!audio.paused) continue;
-      audio.play().catch(() => {});
-      audio.pause();
+      unlock(audio);
       play(); // joins in if the tap comes in the middle of the sound
     }
   };
-  // Skip: only up to the cutscene
+  // Skip: the first part jumps to the cutscene (EP video 1), the cutscene jumps to the game
   const CUTSCENE = 89000;
+  let skippedAt = 0;
   skipButton.addEventListener('click', () => {
-    if (skipButton.disabled) return;
-    skipButton.disabled = true;
+    if (performance.now() - skippedAt < 700) return; // a double tap skips only one part
+    skippedAt = performance.now();
+    if (skipped || playing === epVideo) return startGame();
+    skipped = true;
     skipButton.textContent = 'Loading...'; // seen only while the cutscene is still downloading
     sounds.forEach(sound => sound.stop());
     playing?.pause(); playing = null;
     showAnimations().forEach(a => { a.currentTime = CUTSCENE; a.play(); });
   });
-  epVideo.addEventListener('playing', () => { skipButton.hidden = true; });
+  epVideo.addEventListener('playing', () => { skipButton.textContent = 'Skip'; });
 
   document.addEventListener('touchend', soundOn);
   document.addEventListener('click', soundOn);
@@ -722,17 +731,6 @@
     g.className = 'glint'; g.style.cssText = `left:${gx}px;top:${gy}px;animation-delay:${-i * 0.7}s`;
     world.insertBefore(g, cursor);
   });
-
-  // Small game sounds. Browsers only allow them after the first touch
-  let audio;
-  const wake = () => { audio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume(); };
-  const tone = (freq, at = 0, length = 0.14, volume = 0.05) => {
-    if (!audio || audio.state !== 'running') return;
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
-    o.type = 'square'; o.frequency.value = freq;
-    g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + length);
-  };
 
   const here = () => PLACES.find((p) => Math.hypot(x - p.x, y - p.y) < p.r);
   const say = () => {
@@ -781,16 +779,6 @@
   // The song card
   const card = $('#card'), cardImage = $('#card img'), body = document.body;
   PLACES.forEach((p) => { if (p.card) new Image().src = p.card; }); // ready before the first click
-  const whoosh = (from, to) => {
-    if (!audio || audio.state !== 'running') return;
-    const t = audio.currentTime, length = 0.35, buffer = audio.createBuffer(1, audio.sampleRate * length, audio.sampleRate);
-    buffer.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
-    const n = audio.createBufferSource(), filter = audio.createBiquadFilter(), g = audio.createGain();
-    n.buffer = buffer; filter.type = 'bandpass'; filter.Q.value = 1.5;
-    filter.frequency.setValueAtTime(from, t); filter.frequency.exponentialRampToValueAtTime(to, t + length);
-    g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + length);
-    n.connect(filter).connect(g).connect(audio.destination); n.start(t);
-  };
   const openCard = (p) => {
     mode = 'card'; target = null; held.clear(); [x, y] = [p.x, p.y + 28];
     cardImage.src = p.card; cardImage.alt = p.about;
@@ -800,12 +788,11 @@
     const w = stage.clientWidth, h = stage.clientHeight, z = scale * 1.35, free = Math.max(w - card.offsetWidth, w * 0.3);
     const inside = (v, size, view) => Math.min(0, Math.max(view - size, v));
     world.style.transform = `translate(${inside(free / 2 - p.x * z, W * z, w)}px,${inside(h / 2 - p.y * z, H * z, h)}px) scale(${z})`;
-    whoosh(500, 3500); tone(784, 0.2, 0.12); tone(1175, 0.29, 0.25);
   };
   const closeCard = () => {
     if (mode !== 'card') return;
     mode = 'closing'; body.classList.remove('card-open');
-    draw(); whoosh(2500, 400);
+    draw();
     setTimeout(() => { body.classList.remove('card-moves'); mode = 'map'; say(); }, 500);
   };
   card.addEventListener('click', closeCard);
@@ -814,14 +801,13 @@
     if (mode === 'card') return closeCard();
     if (mode !== 'map' || !here()) return;
     if (here().card) return openCard(here());
-    tone(392, 0, 0.1); tone(330, 0.11, 0.16);
     cursor.classList.remove('no'); cursor.getBoundingClientRect(); cursor.classList.add('no');
   };
   // Controls: arrow keys or WASD, the on-screen pad, or touching the map
   const KEYS = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right' };
   addEventListener('keydown', (e) => {
     if (mode === 'intro') return;
-    wake();
+    
     const k = KEYS[e.key] || KEYS[e.key.toLowerCase()];
     if (k) { held.add(k); e.preventDefault(); }
     else if (e.key === 'Escape') closeCard();
@@ -850,7 +836,6 @@
     else if (mode === 'map' && pressed) openCard(pressed);
     pressed = null;
   });
-  addEventListener('click', wake);
   addEventListener('contextmenu', (e) => e.preventDefault());
 
   new ResizeObserver(draw).observe(stage);
@@ -858,7 +843,7 @@
     if (mode !== 'intro') return;
     mode = 'map';
     playing?.pause(); playing = null;
-    document.querySelectorAll('.slide audio').forEach((a) => a.pause());
+    sounds.forEach((sound) => sound.stop());
     document.body.classList.add('gaming');
     say(); draw(); requestAnimationFrame(step);
     setTimeout(() => $('#game').classList.add('open'), 1200); // the sky lines draw in while the map appears
