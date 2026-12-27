@@ -144,7 +144,8 @@
   /* Opens when EP video 1 has faded out */
   body.play #game { animation: game-opens 316s 316.95s linear; }
   @keyframes game-opens { from, to { visibility: hidden; } }
-  body.gaming #game { animation: none; visibility: visible; }
+  body.gaming #game { animation: map-in 2s linear; visibility: visible; }
+  @keyframes map-in { from { opacity: 0; } }
   body.gaming :is(.slide, .film, .line, .subtitle, .sound-hint) { display: none; }
   button { font: inherit; color: inherit; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
@@ -152,7 +153,7 @@
 
   /* The sky and cloud lines, glued to the top and bottom of the map */
   .sky { flex: none; height: 20px; background: url(images/sky-line.png) repeat-x 0 50% / auto 100%; image-rendering: pixelated; box-shadow: 0 0 0 3px var(--plum); position: relative; z-index: 3; animation: drift 16s linear infinite; }
-  /* The sky lines draw in from opposite sides after the welcome, like the lines of the intro */
+  /* The sky lines draw in from opposite sides, like the lines of the intro */
   .sky { clip-path: inset(0 100% 0 0); transition: clip-path 1.2s cubic-bezier(0.7, 0, 0.2, 1); }
   .bottom { clip-path: inset(0 0 0 100%); }
   .open .sky { clip-path: inset(0 0 -3px 0); }
@@ -209,13 +210,6 @@
   @media (hover: hover) and (pointer: fine) { #card { right: 24px; --size: min(100vw - 48px, 100svh - 160px, 900px); top: calc(50% + 6px); } }
   @media (orientation: landscape) and (max-height: 540px) { #card { --size: min(60vw, 100svh - 4px); top: 50%; } .card-open #pads { display: none; } }
 
-  /* Welcome: 2s fade in, short hold, 3s fade out onto the map */
-  #welcome { position: absolute; inset: 0; z-index: 9; background: #000; display: grid; place-items: center; text-align: center; }
-  #welcome p { font: 400 min(118px, 15vw, 20vh)/1.05 London, serif; padding: .15em 16px; color: transparent; background: url(images/sky-line.png) repeat-x 0 0 / auto 100%; -webkit-background-clip: text; background-clip: text; opacity: 0; }
-  #welcome.go p { animation: text 6.6s linear both; }
-  #welcome.go { animation: veil 6.6s linear both; }
-  @keyframes text { 30%, 54% { opacity: 1; } 100% { opacity: 0; } }
-  @keyframes veil { 0%, 54% { opacity: 1; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .sky, .place svg, #cursor svg, .glint { animation: none; } }
 </style>
 </head>
@@ -485,7 +479,6 @@
     <div id="pads"><div id="dpad"><button data-k="up" aria-label="Up">▲</button><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button><button data-k="down" aria-label="Down">▼</button><i></i></div><button id="a" aria-label="A: choose this song">A</button></div>
   </footer>
   <div id="card"><img alt=""></div>
-  <div id="welcome"><p>Welcome to<br>Panel sewi<br>sigmatiserie<br>Vol.2</p></div>
   </div>
   <p class="subtitle"></p>
   <button class="skip" type="button">Skip</button>
@@ -828,7 +821,7 @@
   const KEYS = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right' };
   addEventListener('keydown', (e) => {
     if (mode === 'intro') return;
-    wake(); skip();
+    wake();
     const k = KEYS[e.key] || KEYS[e.key.toLowerCase()];
     if (k) { held.add(k); e.preventDefault(); }
     else if (e.key === 'Escape') closeCard();
@@ -860,22 +853,17 @@
   addEventListener('click', wake);
   addEventListener('contextmenu', (e) => e.preventDefault());
 
-  const welcome = $('#welcome');
-  const skip = () => { if (mode === 'welcome') { mode = 'map'; welcome.remove(); setTimeout(() => $('#game').classList.add('open'), 50); } };
-  welcome.addEventListener('click', skip);
-  welcome.addEventListener('animationend', (e) => { if (e.target === welcome) skip(); });
-
   new ResizeObserver(draw).observe(stage);
   startGame = () => {
     if (mode !== 'intro') return;
-    mode = 'welcome';
+    mode = 'map';
     playing?.pause(); playing = null;
     document.querySelectorAll('.slide audio').forEach((a) => a.pause());
     document.body.classList.add('gaming');
     say(); draw(); requestAnimationFrame(step);
-    welcome.classList.add('go');
+    setTimeout(() => $('#game').classList.add('open'), 1200); // the sky lines draw in while the map appears
   };
-  document.fonts.load('40px London'); document.fonts.load('40px Pixel'); // ready before the welcome
+  document.fonts.load('40px London'); document.fonts.load('40px Pixel'); // ready before the game opens
 }
 </script>
 </body>
