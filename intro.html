@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Panel sewi sigmatiserie Vol.2</title>
-<meta name="claude:search" content="Interactive album page in black, purple and pink. A vintage film intro with pictures, blackletter writing and a clip plays first, then a pixel art map game appears. The player moves a cursor over the map, picks one of five songs and opens the Shetterdam-26 temple, which plays an anime cutscene with English subtitles.">
+<meta name="claude:search" content="Interactive album page in black, purple and pink. A vintage film intro with pictures, blackletter writing, a clip and an anime video with English subtitles plays first, then a pixel art map game appears. The player moves a cursor over the map, and visits the five songs of Vol.2.">
 <meta name="claude:search" content="New Danger: a music intro that plays by itself. Pictures, blackletter writing and a short video fade in and out between two moving white lines on black, with a vintage film look. Tap once for sound. Also: album intro, opening titles.">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -15,17 +15,21 @@
     /* The video is almost square, so it has its own frame size */
     --vid-w: min(100vw, var(--screen-h) * 0.9 * 720 / 730);
     --vid-h: calc(var(--vid-w) * 730 / 720);
+    /* EP video 1. Its picture changes height along the way (324, 247, 295 and 242 of 444) and the lines follow it */
+    --ep-w: min(100vw, var(--screen-h) * 0.9 * 444 / 324);
+    --ep-h: calc(var(--ep-w) * 324 / 444);
     --line: clamp(4px, 0.8vh, 8px);
   }
   @supports (height: 100svh) { :root { --screen-h: 100svh; } }
   html, body { height: 100%; background: #000; color: #fff; overflow: hidden; }
   body { user-select: none; }
   /* Show: picture 1 with sound (1-11s), picture 2 with sound (11-20s), album cover (20-26s), quote (26-41s), message (41-58s), interview (58-77s),
-     announcement (77-89s), then the game opens. The lines are white, red for the interview and purple for the
-     announcement. The percentages below are parts of 316s */
+     announcement (77-89s), EP video 1 (89-317s), then the game opens. The lines are white,
+     red for the interview, and purple from the announcement on */
   .slide { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; }
   .slide img { width: var(--pic-w); height: var(--pic-h); }
   .slide video { width: var(--vid-w); height: var(--vid-h); }
+  .slide-8 video { width: var(--ep-w); height: var(--ep-h); }
   body.play .slide { animation: slide 316s linear infinite both; }
   body.play .slide-1 { animation-name: v-devil; animation-delay: 1s; }
   body.play .slide-2 { animation-name: baaahhh; animation-delay: 11s; }
@@ -34,6 +38,7 @@
   body.play .slide-5 { animation-name: message; animation-delay: 41s; --letter: 0.063s; }
   body.play .slide-6 { animation-name: video; animation-delay: 58s; }
   body.play .slide-7 { animation-name: announce; animation-delay: 77s; --letter: 0.085s; }
+  body.play .slide-8 { animation-name: ep-video; animation-delay: 89s; }
   /* 2s fade in, 1s hold, 3s fade out, then hidden while the rest shows */
   @keyframes slide { 0% { opacity: 0; } 0.6329%, 0.9494% { opacity: 1; } 1.8987%, 100% { opacity: 0; } }
   /* Pictures with sound: 2s fade in, hold while the sound plays, 3s fade out */
@@ -44,6 +49,7 @@
   @keyframes quote { 0% { opacity: 0; } 0.0316%, 3.7975% { opacity: 1; } 4.7468%, 100% { opacity: 0; } }
   @keyframes message { 0% { opacity: 0; } 0.0316%, 4.4304% { opacity: 1; } 5.3797%, 100% { opacity: 0; } }
   @keyframes announce { 0% { opacity: 0; } 0.0316%, 2.8481% { opacity: 1; } 3.7975%, 100% { opacity: 0; } }
+  @keyframes ep-video { 0% { opacity: 0; } 0.6329%, 71.2025% { opacity: 1; } 72.1519%, 100% { opacity: 0; } }
   /* 2s fade in, then 3s fade out as the 16.8s clip ends */
   @keyframes video { 0% { opacity: 0; } 0.6329%, 4.9051% { opacity: 1; } 5.8544%, 100% { opacity: 0; } }
   .slide svg { width: var(--pic-w); height: var(--pic-h); }
@@ -87,14 +93,28 @@
   }
   .line-top { --fit: fit-top; }
   .line-bottom { --fit: fit-bottom; }
-  @keyframes tint { 0%, 17.8481%, 100% { color: #fff; } 18.1013%, 23.8608% { color: #ff1f2d; } 24.1772%, 99.8101% { color: #a23dff; } }
+  @keyframes tint { 0%, 17.8481% { color: #fff; } 18.1013%, 23.8608% { color: #ff1f2d; } 24.1772%, 100% { color: #a23dff; } }
   @keyframes fit-top {
-    0%, 17.9114%, 24.0506%, 100% { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
+    0%, 17.9114%, 24.0506%, 27.7215% { top: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
     18.1646%, 23.8291% { top: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
+    27.9430%, 47.4684% { top: calc(50% - var(--ep-h) / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
+    47.7848%, 78.1867% { top: calc(50% - var(--ep-w) * 247 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
+    78.1962%, 80.6013% { top: calc(50% - var(--ep-w) * 295 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
+    80.7911%, 100% { top: calc(50% - var(--ep-w) * 242 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
   }
   @keyframes fit-bottom {
-    0%, 17.9114%, 24.0506%, 100% { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
+    0%, 17.9114%, 24.0506%, 27.7215% { bottom: calc(50% - var(--pic-h) / 2 - var(--line) + 1px); left: calc(50% - var(--pic-w) / 2); width: var(--pic-w); }
     18.1646%, 23.8291% { bottom: calc(50% - var(--vid-h) / 2 - var(--line) + 1px); left: calc(50% - var(--vid-w) / 2); width: var(--vid-w); }
+    27.9430%, 47.4684% { bottom: calc(50% - var(--ep-h) / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
+    47.7848%, 78.1867% { bottom: calc(50% - var(--ep-w) * 247 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
+    78.1962%, 80.6013% { bottom: calc(50% - var(--ep-w) * 295 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
+    80.7911%, 100% { bottom: calc(50% - var(--ep-w) * 242 / 444 / 2 - var(--line) + 1px); left: calc(50% - var(--ep-w) / 2); width: var(--ep-w); }
+  }
+  .subtitle { /* sits inside the picture, just above the bottom line; --shape is the picture's current height */
+    position: fixed; left: 0; right: 0; bottom: calc(50% - var(--ep-w) * var(--shape, 324) / 444 / 2 + var(--ep-w) * 0.02);
+    padding: 0 8px; text-align: center; white-space: pre-line; pointer-events: none;
+    font: 700 calc(var(--ep-w) * 0.046)/1.15 Arial, Helvetica, sans-serif; color: #fff;
+    text-shadow: 0 0 2px #000, 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000;
   }
   .sound-hint {
     position: fixed; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom)); text-align: center;
@@ -113,11 +133,11 @@
   @font-face { font-family: London; src: url(fonts/manufacturing-consent.woff2) format("woff2"); }
   @font-face { font-family: Pixel; src: url(fonts/jersey-15.woff2) format("woff2"); }
   #game { --plum: #351433; --pink: #ffd3f0; --hot: #ff6fc3; --band: 60px; position: fixed; inset: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; visibility: hidden; background: #140812; color: var(--pink); font: 400 24px/1.1 Pixel, monospace; font-variant-ligatures: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
-  /* Opens 89s in, when the announcement has faded out */
-  body.play #game { animation: game-opens 316s 89s linear; }
+  /* Opens when EP video 1 has faded out */
+  body.play #game { animation: game-opens 316s 316.95s linear; }
   @keyframes game-opens { from, to { visibility: hidden; } }
   body.gaming #game { animation: none; visibility: visible; }
-  body.gaming :is(.slide, .film, .line, .sound-hint) { display: none; }
+  body.gaming :is(.slide, .film, .line, .subtitle, .sound-hint) { display: none; }
   button { font: inherit; color: inherit; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   #game [hidden] { display: none !important; }
@@ -144,14 +164,13 @@
   @keyframes bob { to { transform: translateY(-9px); } }
   #cursor svg { display: block; margin: -37px 0 0 -37px; animation: pulse .8s steps(4) infinite alternate; }
   @keyframes pulse { to { transform: scale(1.13); } }
+  #cursor.no { animation: no .25s steps(4) 2; }
+  @keyframes no { 25% { margin-left: -9px; } 75% { margin-left: 9px; } }
   #cursor.ready path + path { fill: #fff36b; }
   .glint { width: 6px; height: 6px; background: #fff; opacity: 0; animation: glint 3s steps(6) infinite; }
   @keyframes glint { 50% { opacity: .95; } }
   .arrow { position: absolute; width: 44px; height: 44px; margin: -22px; pointer-events: none; }
   #title { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: clamp(32px, 10.5vw, 64px); line-height: 1; color: #ffd3f0; pointer-events: none; -webkit-text-stroke: 6px var(--plum); paint-order: stroke fill; }
-  .playing #title { display: none; }
-  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .9s; }
-  #flash.on { opacity: 1; }
 
   #panel { flex: none; display: grid; gap: 12px; padding: 14px 18px 20px; background: #24101f; }
   #goal { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 46px; }
@@ -169,15 +188,7 @@
     #panel { padding: 3px 16px 5px; } #goal { min-height: 30px; }
     #pads { position: fixed; z-index: 4; left: 8px; right: 14px; bottom: 58px; pointer-events: none; } #pads button { pointer-events: auto; opacity: .85; }
     #dpad { grid-template: repeat(3, 46px) / repeat(3, 46px); } #a { width: 80px; height: 80px; }
-    .playing #dpad { visibility: hidden; }
   }
-
-  /* The song screen inside the temple */
-  #song { position: absolute; inset: 0; background: #000; display: grid; place-items: center; container-type: size; }
-  #screen { position: relative; width: min(100cqw, 100cqh * 444 / 324); aspect-ratio: 444 / 324; container-type: inline-size; }
-  #screen video { width: 100%; height: 100%; display: block; }
-  #sub { position: absolute; left: 0; right: 0; bottom: calc(50% - var(--shape, 324) / 888 * 100cqw + 2cqw); padding: 0 8px; text-align: center; white-space: pre-line; pointer-events: none; font: 700 4.6cqw/1.15 Arial, Helvetica, sans-serif; color: #fff; text-shadow: 0 0 2px #000, 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000; }
-  #play { position: absolute; inset: 0; margin: auto; width: 190px; height: 60px; background: #b63f87; border: 4px solid #ffb0df; color: #fff; }
 
   /* Welcome: 2s fade in, short hold, 3s fade out onto the map */
   #welcome { position: absolute; inset: 0; z-index: 9; background: #000; display: grid; place-items: center; text-align: center; }
@@ -248,6 +259,7 @@
     <path style="--i:56" pathLength="1" d="M266.7 0.2Q258.7 0.2 253 -4Q247.3 -8.1 244.3 -15.1Q241.3 -22 241.3 -30.2Q241.3 -39.7 244.7 -47.3Q248 -54.9 254.5 -59.5Q261 -64 270.3 -64Q274.2 -64 277.9 -62.8Q281.7 -61.6 284.1 -59.2Q286.6 -56.8 286.6 -52.8Q286.6 -50.1 285 -48.2Q283.3 -46.3 280.7 -46.3Q278.2 -46.3 276.5 -48.1Q274.8 -49.8 274.8 -52.3Q274.8 -54.3 275.7 -55.6Q276.6 -57 277.9 -57.7Q274.8 -59.4 271.3 -59.4Q266.8 -59.4 263.2 -57Q259.7 -54.6 257.7 -50.7Q255.7 -46.8 255.7 -42.1Q255.7 -41.5 255.8 -40.9Q260.5 -42.8 265.5 -42.8Q271.9 -42.8 277.2 -40Q282.5 -37.2 285.7 -32.3Q288.9 -27.4 288.9 -21.1Q288.9 -14.8 285.9 -10Q282.8 -5.2 277.7 -2.5Q272.7 0.2 266.7 0.2ZM267.7 -4.8Q271.7 -4.8 274.2 -7.2Q276.6 -9.6 277.8 -13.3Q279 -16.9 279 -20.6Q279 -24.5 277.7 -28.4Q276.5 -32.2 273.9 -34.8Q271.3 -37.4 267.1 -37.4Q263.3 -37.4 260.8 -35.1Q258.4 -32.8 257.2 -29.4Q256 -25.9 256 -22.2Q256 -18.1 257.2 -14.1Q258.4 -10.1 261 -7.4Q263.6 -4.8 267.7 -4.8Z"/>
     </g>
   </svg></div>
+  <div class="slide slide-8"><video src="video/ep-video-1.mp4" width="444" height="324" playsinline preload="none" aria-label="EP video 1"></video></div>
   <!-- Letter shapes from the "Manufacturing Consent" font (SIL Open Font License) -->
   <div class="slide slide-4"><svg viewBox="0 0 1376 768" role="img" aria-label="“I used to be very very lonely painful lonely so lonely you have no idea” - Michael Jackson">
     <path style="--i:0" pathLength="1" d="M91 202.4Q83.9 197.8 80.8 193.9Q77.6 190.1 76.9 187.3Q76.1 184.5 76.1 182.8Q76.1 178.5 78.3 175.3Q80.5 172.1 83.3 170.3L96.7 179.1L95.4 181.1L94.2 180.4Q93.6 180 93 179.7Q92.4 179.5 91.6 179.5Q89.2 179.5 87.8 181.1Q86.3 182.7 85.6 185.1Q84.9 187.5 84.9 189.9Q84.9 194 86.8 196.9Q88.7 199.8 91.6 201.3ZM117.6 202.4Q110.5 197.8 107.3 193.9Q104.2 190.1 103.4 187.3Q102.6 184.5 102.6 182.8Q102.6 178.5 104.8 175.3Q107 172.1 109.9 170.3L123.3 179.1L122 181.1L120.7 180.4Q120.1 180 119.5 179.7Q118.9 179.5 118.2 179.5Q115.8 179.5 114.3 181.1Q112.8 182.7 112.2 185.1Q111.5 187.5 111.5 189.9Q111.5 194 113.3 196.9Q115.2 199.8 118.2 201.3Z"/>
@@ -447,36 +459,35 @@
       <div id="cursor"><svg width="74" height="74" viewBox="0 0 74 74"><path fill="#351433" d="M4 4h27v11H15v16H4zM43 4h27v27H59V15H43zM4 43h11v16h16v11H4zM59 43h11v27H43V59h16z"/><path fill="#ffd8f5" d="M7 7h21v5H12v16H7zM46 7h21v21h-5V12H46zM7 46h5v16h16v5H7zM62 46h5v21H46v-5h16z"/></svg></div>
     </div>
     <p id="title">SELECT YOUR SONG</p>
-    <section id="song" hidden><div id="screen"><video src="video/ep-video-1.mp4" aria-label="Shetterdam-26 cutscene" playsinline preload="none"></video><p id="sub"></p></div><button id="play" hidden>Play the song</button></section>
-    <div id="flash"></div>
   </main>
   <div class="sky bottom"></div>
   <footer id="panel">
     <div id="goal"><p id="hint" aria-live="polite"></p></div>
-    <div id="pads"><div id="dpad"><button data-k="up" aria-label="Up">▲</button><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button><button data-k="down" aria-label="Down">▼</button><i></i></div><button id="a" aria-label="A: open or go back">A</button></div>
+    <div id="pads"><div id="dpad"><button data-k="up" aria-label="Up">▲</button><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button><button data-k="down" aria-label="Down">▼</button><i></i></div><button id="a" aria-label="A: choose this song">A</button></div>
   </footer>
   <div id="welcome"><p>Welcome to<br>Panel sewi<br>sigmatiserie<br>Vol.2</p></div>
   </div>
+  <p class="subtitle"></p>
   <p class="sound-hint" hidden>Tap for sound</p>
 <script>
   const game = document.querySelector('#game');
   let startGame; // set by the game at the end of this script
 
   // Start the show once all pictures are loaded, so no fade plays on a blank screen.
-  const interview = document.querySelector('.slide video'), cutscene = document.querySelector('#song video');
+  const [interview, epVideo] = document.querySelectorAll('.slide video');
   const pictures = [...document.querySelectorAll('.slide img')];
   Promise.allSettled(pictures.map(img => img.decode())).then(() => {
     document.body.classList.add('play');
     loadMedia(); // after the pictures, so the big files never hold up the start
-    // The game opens when the announcement is over (the show waits if a clip is still loading, and so does this)
-    game.addEventListener('animationstart', event => { if (event.target === game) startGame(); }, { once: true });
+    // The game opens when EP video 1 is over (the show waits if a video is still loading, and so does this)
+    game.addEventListener('animationstart', event => { if (event.target === game) startGame(); });
     if (location.hash === '#game') startGame(); // a shortcut past the intro
   });
 
   // Download each sound and video completely, then play it from memory. Some phones (iPhones above all)
   // refuse to play a video straight from a server that cannot send it in pieces.
   const loadMedia = async () => {
-    for (const media of [...document.querySelectorAll('audio'), interview, cutscene]) {
+    for (const media of [...document.querySelectorAll('audio'), interview, epVideo]) {
       try {
         const response = await fetch(media.getAttribute('src'));
         if (!response.ok) throw new Error(response.status);
@@ -507,7 +518,7 @@
   // if the video has to stop and load, the show waits, so the song is never cut off.
   const SHOW_LENGTH = 316000;
   const showAnimations = () => document.getAnimations().filter(a => a.effect.getTiming().duration === SHOW_LENGTH);
-  const videos = [interview];
+  const videos = [interview, epVideo];
   let playing = null;
   videos.forEach(video => {
     const scene = video.parentElement;
@@ -546,61 +557,7 @@
     });
   });
 
-  // Sounds that belong to a picture start when it is fully visible, 2s into its scene.
-  const sounds = [...document.querySelectorAll('.slide audio')].map(audio => {
-    let start = Infinity;
-    const play = () => {
-      const at = (performance.now() - start) / 1000;
-      if (at < -0.1 || at >= (audio.duration || 0)) return;
-      audio.currentTime = Math.max(0, at);
-      audio.play().catch(() => {}); // blocked until the visitor taps
-    };
-    const cue = () => {
-      start = performance.now() + 2000;
-      setTimeout(play, 2000);
-    };
-    audio.parentElement.addEventListener('animationstart', cue);
-    audio.parentElement.addEventListener('animationiteration', cue);
-    return { audio, play };
-  });
-
-  // A tap anywhere turns the sound on, also when it comes before the clip starts.
-  const soundHint = document.querySelector('.sound-hint');
-  soundHint.hidden = !!navigator.userActivation?.hasBeenActive;
-  // Both events are needed: iPhones do not send clicks for taps on plain page areas.
-  const soundOn = () => {
-    if (document.body.classList.contains('gaming')) return;
-    soundHint.hidden = true;
-    for (const video of videos) {
-      video.muted = false;
-      if (video.paused && video !== playing) { video.play().catch(() => {}); video.pause(); }
-    }
-    for (const { audio, play } of sounds) {
-      if (!audio.paused) continue;
-      audio.play().catch(() => {});
-      audio.pause();
-      play(); // joins in if the tap comes in the middle of the sound
-    }
-  };
-  document.addEventListener('touchend', soundOn);
-  document.addEventListener('click', soundOn);
-
-  // ---------- The game ----------
-{
-  const $ = (q) => document.querySelector(q);
-  const stage = $('#stage'), world = $('#world'), cursor = $('#cursor'), hint = $('#hint'), video = cutscene, song = $('#song'), playButton = $('#play');
-  const W = 1344, H = 756;
-  // The songs of Vol.2 and where they are on the map. Only the ones with "ready" can be opened
-  const PLACES = [
-    { name: 'SHETTERDAM-26', x: 685, y: 350, r: 100, ready: true }, // its temple and name are part of the picture
-    { name: 'MADDIE BAG', x: 275, y: 290, r: 60 },
-    { name: 'LONELINESS', x: 165, y: 512, r: 60 },
-    { name: 'RAI N MOOD', x: 1160, y: 365, r: 60 },
-    { name: 'BIG BOSS', x: 935, y: 520, r: 60 },
-  ];
-  const NOTE_ART = '<svg width="52" height="60" viewBox="0 0 26 30"><path fill="#351433" d="M8 1h16v20h-1v3h-3v2h-7v-2h-1v-6h1v-2h4V9h-3v16h-1v2h-3v2H3v-2H1v-6h2v-2h5z"/><path fill="#ff8fd2" d="M10 3h12v17h-2v3h-5v-4h4V7h-7v17h-2v3H4v-1H3v-4h2v-1h5z"/><path fill="#fff" d="M10 3h12v2H10z"/></svg>';
-
-  // English subtitles of the cutscene (the voices are Japanese): start, end, text
+  // English subtitles for EP video 1 (the voices are Japanese): start, end, text
   const SUBTITLES = [
     [6.24, 8.7, "You're nobody."],
     [8.98, 10.0, "I hate you."],
@@ -651,13 +608,80 @@
     [204.86, 207.8, "We're here now."],
     [221.74, 224.0, "Sorry we're late."],
   ];
+  const subtitle = document.querySelector('.subtitle');
+  const showSubtitle = () => {
+    const t = epVideo.currentTime;
+    const active = playing === epVideo && !epVideo.ended;
+    const line = active && SUBTITLES.find(([start, end]) => t >= start && t < end);
+    const text = line ? line[2] : '';
+    if (subtitle.textContent !== text) {
+      subtitle.style.setProperty('--shape', t < 62.5 ? 324 : t < 159.08 ? 247 : t < 167 ? 295 : 242);
+      subtitle.textContent = text;
+    }
+    if (active) requestAnimationFrame(showSubtitle);
+  };
+  epVideo.addEventListener('playing', showSubtitle);
+
+  // Sounds that belong to a picture start when it is fully visible, 2s into its scene.
+  const sounds = [...document.querySelectorAll('.slide audio')].map(audio => {
+    let start = Infinity;
+    const play = () => {
+      const at = (performance.now() - start) / 1000;
+      if (at < -0.1 || at >= (audio.duration || 0)) return;
+      audio.currentTime = Math.max(0, at);
+      audio.play().catch(() => {}); // blocked until the visitor taps
+    };
+    const cue = () => {
+      start = performance.now() + 2000;
+      setTimeout(play, 2000);
+    };
+    audio.parentElement.addEventListener('animationstart', cue);
+    audio.parentElement.addEventListener('animationiteration', cue);
+    return { audio, play };
+  });
+
+  // A tap anywhere turns the sound on, also when it comes before the clip starts.
+  const soundHint = document.querySelector('.sound-hint');
+  soundHint.hidden = !!navigator.userActivation?.hasBeenActive;
+  // Both events are needed: iPhones do not send clicks for taps on plain page areas.
+  const soundOn = () => {
+    if (document.body.classList.contains('gaming')) return;
+    soundHint.hidden = true;
+    for (const video of videos) {
+      video.muted = false;
+      if (video.paused && video !== playing) { video.play().catch(() => {}); video.pause(); }
+    }
+    for (const { audio, play } of sounds) {
+      if (!audio.paused) continue;
+      audio.play().catch(() => {});
+      audio.pause();
+      play(); // joins in if the tap comes in the middle of the sound
+    }
+  };
+  document.addEventListener('touchend', soundOn);
+  document.addEventListener('click', soundOn);
+
+  // ---------- The game ----------
+{
+  const $ = (q) => document.querySelector(q);
+  const stage = $('#stage'), world = $('#world'), cursor = $('#cursor'), hint = $('#hint');
+  const W = 1344, H = 756;
+  // The songs of Vol.2 and where they are on the map. The songs themselves are not here yet
+  const PLACES = [
+    { name: 'SHETTERDAM-26', x: 685, y: 350, r: 100, inPicture: true }, // its temple and name are part of the picture
+    { name: 'MADDIE BAG', x: 275, y: 290, r: 60 },
+    { name: 'LONELINESS', x: 165, y: 512, r: 60 },
+    { name: 'RAI N MOOD', x: 1160, y: 365, r: 60 },
+    { name: 'BIG BOSS', x: 935, y: 520, r: 60 },
+  ];
+  const NOTE_ART = '<svg width="52" height="60" viewBox="0 0 26 30"><path fill="#351433" d="M8 1h16v20h-1v3h-3v2h-7v-2h-1v-6h1v-2h4V9h-3v16h-1v2h-3v2H3v-2H1v-6h2v-2h5z"/><path fill="#ff8fd2" d="M10 3h12v17h-2v3h-5v-4h4V7h-7v17h-2v3H4v-1H3v-4h2v-1h5z"/><path fill="#fff" d="M10 3h12v2H10z"/></svg>';
 
   let x = 672, y = 378, target = null, mode = 'intro', scale = 1, camX = 0, camY = 0, last = 0;
   const held = new Set();
 
   const ARROW = '<path fill="#351433" d="M8 4h10v5h7v6h7v5h6v5h-6v5h-7v6h-7v5H8z"/><path fill="#fff" d="M12 9h4v5h7v5h7v5h-7v5h-7v6h-4z"/>';
   for (const p of PLACES) {
-    if (!p.ready) world.insertAdjacentHTML('beforeend', `<div class="place" style="transform:translate(${p.x}px,${p.y}px)">${NOTE_ART}<b>${p.name}</b></div>`);
+    if (!p.inPicture) world.insertAdjacentHTML('beforeend', `<div class="place" style="transform:translate(${p.x}px,${p.y}px)">${NOTE_ART}<b>${p.name}</b></div>`);
     stage.insertAdjacentHTML('beforeend', `<svg class="arrow" viewBox="0 0 44 44" hidden>${ARROW}</svg>`);
     p.arrow = stage.lastElementChild;
   }
@@ -682,12 +706,10 @@
   const here = () => PLACES.find((p) => Math.hypot(x - p.x, y - p.y) < p.r);
   const say = () => {
     const p = here();
-    const text = mode === 'song' ? 'SHETTERDAM-26 is playing. Press A to go back.'
-      : !p ? 'Move to a song and press A.'
-      : p.ready ? `Press A to play ${p.name}.` : `${p.name} is coming soon.`;
+    const text = !p ? 'Move to a song and press A.'
+      : `${p.name} is coming soon.`;
     if (hint.textContent !== text) hint.textContent = text;
-    cursor.classList.toggle('ready', !!p?.ready);
-    document.body.classList.toggle('playing', mode === 'song');
+    cursor.classList.toggle('ready', !!p);
   };
 
   const draw = () => {
@@ -695,7 +717,7 @@
     scale = Math.max(w / W, h / H);
     camX = Math.min(Math.max(x * scale - w / 2, 0), W * scale - w);
     camY = Math.min(Math.max(y * scale - h / 2, 0), H * scale - h);
-    if (mode !== 'enter') world.style.transform = `translate(${-camX}px,${-camY}px) scale(${scale})`;
+    world.style.transform = `translate(${-camX}px,${-camY}px) scale(${scale})`;
     cursor.style.transform = `translate(${x}px,${y}px)`;
     // Arrows on the edge of the screen point to the songs that are out of sight
     for (const p of PLACES) {
@@ -724,44 +746,11 @@
     requestAnimationFrame(step);
   };
 
-  const start = () => {
-    if (!video.loaded) {
-      playButton.hidden = false; playButton.textContent = 'Loading...';
-      video.addEventListener('loaded', () => { if (mode === 'song') start(); }, { once: true });
-      return;
-    }
-    video.play().then(() => { playButton.hidden = true; }, () => { playButton.hidden = false; playButton.textContent = 'Play the song'; });
-  };
-  const enter = () => {
-    mode = 'enter'; target = null; held.clear(); PLACES.forEach((p) => p.arrow.setAttribute('hidden', ''));
-    [392, 523, 659, 1047].forEach((f, k) => tone(f, k * 0.1, 0.3));
-    // Unlock the sound during the touch itself; the song starts once we are inside
-    if (video.loaded) video.play().then(() => { if (mode === 'enter') { video.pause(); video.currentTime = 0; } }, () => {});
-    const w = stage.clientWidth, h = stage.clientHeight, z = scale * 3.2;
-    world.style.transition = 'transform 1s ease-in';
-    world.style.transform = `translate(${w / 2 - 712 * z}px,${h / 2 - 375 * z}px) scale(${z})`;
-    $('#flash').classList.add('on');
-    setTimeout(() => {
-      mode = 'song'; song.hidden = false; world.style.transition = ''; $('#flash').classList.remove('on');
-      say(); start();
-    }, 1050);
-  };
-  const leave = () => { video.pause(); if (video.loaded) video.currentTime = 0; $('#sub').textContent = ''; song.hidden = true; mode = 'map'; say(); };
   const pressA = () => {
-    if (mode === 'song') leave();
-    else if (mode === 'map' && here()) { if (here().ready) enter(); else { tone(140, 0, 0.12); tone(110, 0.13, 0.2); } }
+    if (mode !== 'map' || !here()) return;
+    tone(392, 0, 0.1); tone(330, 0.11, 0.16);
+    cursor.classList.remove('no'); cursor.getBoundingClientRect(); cursor.classList.add('no');
   };
-  const subtitle = () => {
-    if (mode === 'song') {
-      const t = video.currentTime, line = SUBTITLES.find(([a, b]) => t >= a && t < b), text = line ? line[2] : '';
-      if ($('#sub').textContent !== text) { $('#sub').style.setProperty('--shape', t < 62.5 ? 324 : t < 159.08 ? 247 : t < 167 ? 295 : 242); $('#sub').textContent = text; }
-    }
-    if (!video.paused) requestAnimationFrame(subtitle);
-  };
-  video.addEventListener('playing', subtitle);
-  video.addEventListener('ended', leave);
-  playButton.addEventListener('click', (e) => { e.stopPropagation(); start(); });
-
   // Controls: arrow keys or WASD, the on-screen pad, or touching the map
   const KEYS = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right' };
   addEventListener('keydown', (e) => {
@@ -770,7 +759,6 @@
     const k = KEYS[e.key] || KEYS[e.key.toLowerCase()];
     if (k) { held.add(k); e.preventDefault(); }
     else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && e.target.tagName !== 'BUTTON') { e.preventDefault(); pressA(); }
-    else if (e.key === 'Escape' && mode === 'song') leave();
   });
   addEventListener('keyup', (e) => held.delete(KEYS[e.key] || KEYS[e.key.toLowerCase()]));
   addEventListener('blur', () => held.clear());
